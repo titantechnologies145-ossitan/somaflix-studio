@@ -2,9 +2,11 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import Typography from '@tiptap/extension-typography';
+import { Slice } from '@tiptap/pm/model';
 import type { JSONContent } from '@tiptap/core';
 import type { Chapter, StudioMode } from '../types/studio';
 import { countDocumentWords } from '../editor/document';
+import { normalizePastedText, sanitizePastedHtml } from '../editor/pasteScrubber';
 import { DevicePreview } from './DevicePreview';
 
 interface EditorCanvasProps {
@@ -44,6 +46,9 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
         'aria-label': `${chapter.title} editor`,
         spellcheck: 'true',
       },
+      transformPastedHTML: (html) => sanitizePastedHtml(html),
+      transformPastedText: (text) => normalizePastedText(text),
+      transformPasted: (slice) => slice.openStart || slice.openEnd ? new Slice(slice.content, 0, 0) : slice,
     },
     onUpdate: ({ editor: currentEditor }) => {
       const content = currentEditor.getJSON();
