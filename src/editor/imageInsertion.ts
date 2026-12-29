@@ -2,6 +2,8 @@ import type { Editor } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
 import type { ImageFigureAttrs } from '../types/studio';
 import { imageFigureNodeName } from './imageFigure';
+import { supabase } from '../lib/supabase';
+import { uploadStudioImage } from '../lib/storage';
 
 export function isImageFile(file: File) {
   return file.type.startsWith('image/');
@@ -15,7 +17,24 @@ export function imageAttrsFromFile(file: File): ImageFigureAttrs {
     caption: '',
     alignment: 'center',
     width: '100%',
+    storagePath: null,
   };
+}
+
+export async function imageAttrsFromFileForOwner(file: File, ownerId?: string) {
+  const localAttrs = imageAttrsFromFile(file);
+  if (!supabase || !ownerId) return localAttrs;
+
+  try {
+    const upload = await uploadStudioImage(file, ownerId);
+    // The cloud path replaces the temporary preview, so release the preview
+    // immediately instead of waiting for the document registry to see it.
+    revokeImageObjectUrl(localAttrs.src);
+    return { ...localAttrs, src: upload.src, storagePath: upload.storagePath };
+  } catch (error) {
+    revokeImageObjectUrl(localAttrs.src);
+    throw error;
+  }
 }
 
 export function revokeImageObjectUrl(src: string) {
@@ -37,20 +56,20 @@ export function imageFilesFromDataTransfer(dataTransfer: DataTransfer | null | u
     .filter(isImageFile);
 }
 
-export function insertImageFiles(editor: Editor, files: File[]) {
-  files.forEach((file) => {
-    const attrs = imageAttrsFromFile(file);
+export async function insertImageFiles(editor: Editor, files: File[], ownerId?: string) {
+  for (const file of files) {
+    const attrs = await imageAttrsFromFileForOwner(file, ownerId);
     const inserted = editor.chain().focus().insertContent({ type: imageFigureNodeName, attrs }).run();
     if (!inserted) revokeImageObjectUrl(attrs.src);
-  });
+  }
 }
 
-export function insertImageFilesAtView(view: EditorView, files: File[], position?: number) {
+export async function insertImageFilesAtView(view: EditorView, files: File[], position?: number, ownerId?: string) {
   let insertionPos = position;
-  files.forEach((file) => {
+  for (const file of files) {
     const nodeType = view.state.schema.nodes[imageFigureNodeName];
     if (!nodeType) return;
-    const attrs = imageAttrsFromFile(file);
+    const attrs = await imageAttrsFromFileForOwner(file, ownerId);
     try {
       const node = nodeType.create(attrs);
       const transaction = insertionPos === undefined
@@ -61,5 +80,5 @@ export function insertImageFilesAtView(view: EditorView, files: File[], position
     } catch {
       revokeImageObjectUrl(attrs.src);
     }
-  });
+  }
 }

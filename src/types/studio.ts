@@ -12,6 +12,8 @@ export interface ImageFigureAttrs {
   caption: string;
   alignment: ImageAlignment;
   width: ImageWidth;
+  /** Private Supabase Storage path. Local/mock images leave this empty. */
+  storagePath?: string | null;
 }
 
 export interface Chapter {

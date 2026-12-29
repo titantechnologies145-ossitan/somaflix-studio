@@ -11,10 +11,13 @@ interface TopBarProps {
   isExporting: boolean;
   exportError: string | null;
   onExport: () => void;
+  storageMode: 'local' | 'cloud';
 }
 
-export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange, saveStatus, isExporting, exportError, onExport }: TopBarProps) {
-  const statusLabel = saveStatus === 'saving' ? 'Saving…' : saveStatus === 'error' ? 'Could not save locally' : 'Saved locally';
+export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange, saveStatus, isExporting, exportError, onExport, storageMode }: TopBarProps) {
+  const statusLabel = storageMode === 'cloud'
+    ? saveStatus === 'saving' ? 'Saving...' : saveStatus === 'error' ? 'Could not save to cloud' : 'Saved to cloud'
+    : saveStatus === 'saving' ? 'Saving...' : saveStatus === 'error' ? 'Could not save locally' : 'Saved locally';
   return (
     <header className="studio-topbar">
       <div className="studio-brand-lockup">

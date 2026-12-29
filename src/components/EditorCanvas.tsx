@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -16,6 +16,7 @@ interface EditorCanvasProps {
   chapter: Chapter;
   mode: StudioMode;
   onDocumentChange: (chapterId: string, content: JSONContent, wordCount: number) => void;
+  ownerId?: string;
 }
 
 function ToolbarButton({
@@ -36,8 +37,9 @@ function ToolbarButton({
   );
 }
 
-export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasProps) {
+export function EditorCanvas({ chapter, mode, onDocumentChange, ownerId }: EditorCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -58,7 +60,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
         const files = imageFilesFromDataTransfer(event.clipboardData);
         if (!files.length) return false;
         event.preventDefault();
-        insertImageFilesAtView(view, files);
+        void insertImageFilesAtView(view, files, undefined, ownerId).catch(() => setImageError('Could not upload that image. Please try again.'));
         return true;
       },
       handleDrop: (view, event) => {
@@ -66,7 +68,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
         if (!files.length) return false;
         event.preventDefault();
         const dropPosition = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
-        insertImageFilesAtView(view, files, dropPosition);
+        void insertImageFilesAtView(view, files, dropPosition, ownerId).catch(() => setImageError('Could not upload that image. Please try again.'));
         return true;
       },
       handleDOMEvents: {
@@ -82,7 +84,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
       const content = currentEditor.getJSON();
       onDocumentChange(chapter.id, content, countDocumentWords(content));
     },
-  });
+  }, [chapter.id, ownerId]);
 
   if (mode === 'preview') {
     return (
@@ -106,7 +108,10 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
 
   const handleFileSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = imageFilesFromList(event.currentTarget.files);
-    if (files.length) insertImageFiles(editor, files);
+    if (files.length) {
+      setImageError(null);
+      void insertImageFiles(editor, files, ownerId).catch(() => setImageError('Could not upload that image. Please try again.'));
+    }
     event.currentTarget.value = '';
   };
 
@@ -160,6 +165,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
         <button className="suggesting-active" disabled type="button" title="Track Changes will be added in the collaboration phase"><span className="suggest-dot" /> Suggesting</button>
       </div>
       <EditorContent editor={editor} className="editor-page" />
+      {imageError && <p className="editor-inline-error" role="alert">{imageError}</p>}
       <div className="editor-footer"><span>⌘ Enter to insert a scene break</span><span>Autosave is ready</span></div>
     </main>
   );

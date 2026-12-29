@@ -5,9 +5,19 @@ import { ReviewSidebar } from './components/ReviewSidebar';
 import { TopBar } from './components/TopBar';
 import { mockChapters, mockComments } from './mock/studioData';
 import type { JSONContent } from '@tiptap/core';
-import type { BinderSection, ReviewPanel, StudioMode } from './types/studio';
+import type { BinderSection, ReviewComment, ReviewPanel, StudioMode } from './types/studio';
 import { ObjectUrlRegistry } from './editor/objectUrlRegistry';
-import { loadStudioState, saveStudioState, type SaveStatus } from './lib/studioPersistence';
+import {
+  createCloudComment,
+  loadCloudStudioState,
+  loadStudioState,
+  saveCloudStudioState,
+  saveStudioState,
+  updateCloudComment,
+  type CloudStudioContext,
+  type SaveStatus,
+} from './lib/studioPersistence';
+import { supabase } from './lib/supabase';
 import { createEpub, downloadEpub } from './export/epub';
 
 const BOOK_TITLE = 'The Art of Beginning';
@@ -19,16 +29,24 @@ export default function App() {
     chapters: mockChapters,
     activeChapterId: 'chapter-1',
   }), []);
+  const cloudMode = Boolean(supabase);
+  const [bookTitle, setBookTitle] = useState(initialState.bookTitle);
   const [chapters, setChapters] = useState(initialState.chapters);
+  const [comments, setComments] = useState<ReviewComment[]>(cloudMode ? [] : mockComments);
+  const [cloudContext, setCloudContext] = useState<CloudStudioContext | null>(null);
+  const [ownerName, setOwnerName] = useState('You');
+  const [cloudReady, setCloudReady] = useState(!cloudMode);
+  const [cloudError, setCloudError] = useState<string | null>(null);
   const objectUrls = useRef(new ObjectUrlRegistry());
   const [activeChapterId, setActiveChapterId] = useState(initialState.activeChapterId);
   const [mode, setMode] = useState<StudioMode>('editor');
   const [reviewPanel, setReviewPanel] = useState<ReviewPanel>('comments');
   const [rightCollapsed, setRightCollapsed] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>(cloudMode ? 'saving' : 'saved');
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
-  const hasMounted = useRef(false);
+  const cloudLoadStartedFor = useRef<string | null>(null);
+  const skipNextCloudSave = useRef(false);
   const activeChapter = useMemo(() => chapters.find((chapter) => chapter.id === activeChapterId) ?? chapters[0], [activeChapterId, chapters]);
 
   useEffect(() => {
@@ -38,27 +56,92 @@ export default function App() {
   useEffect(() => () => objectUrls.current.dispose(), []);
 
   useEffect(() => {
-    if (!hasMounted.current) {
-      hasMounted.current = true;
-      return undefined;
-    }
+    const client = supabase;
+    if (!client) return undefined;
+    let cancelled = false;
 
+    const hydrateCloudState = async () => {
+      const { data, error: sessionError } = await client.auth.getSession();
+      if (cancelled) return;
+      const user = data.session?.user;
+      if (sessionError || !user) {
+        setCloudError(sessionError?.message ?? 'No authenticated Studio user was found.');
+        setSaveStatus('error');
+        return;
+      }
+      if (cloudLoadStartedFor.current === user.id) return;
+      cloudLoadStartedFor.current = user.id;
+      setOwnerName(String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? user.email ?? 'You'));
+      setSaveStatus('saving');
+      try {
+        const snapshot = await loadCloudStudioState(user.id, {
+          bookTitle: BOOK_TITLE,
+          author: BOOK_AUTHOR,
+          language: 'en',
+          chapters: mockChapters,
+        });
+        if (cancelled) return;
+        skipNextCloudSave.current = true;
+        setBookTitle(snapshot.bookTitle);
+        setChapters(snapshot.chapters);
+        setComments(snapshot.comments);
+        setCloudContext(snapshot.context);
+        setActiveChapterId((currentId) => snapshot.chapters.some((chapter) => chapter.id === currentId) ? currentId : snapshot.chapters[0]?.id ?? currentId);
+        setCloudError(null);
+        setCloudReady(true);
+        setSaveStatus('saved');
+      } catch (error) {
+        if (cancelled) return;
+        setCloudError(error instanceof Error ? error.message : 'Could not load your Studio workspace.');
+        setSaveStatus('error');
+      }
+    };
+
+    void hydrateCloudState();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (cloudMode) return undefined;
+    if (!cloudReady) return undefined;
     setSaveStatus('saving');
     const timer = window.setTimeout(() => {
       try {
-        saveStudioState({ bookTitle: BOOK_TITLE, chapters, activeChapterId });
+        saveStudioState({ bookTitle, chapters, activeChapterId });
         setSaveStatus('saved');
       } catch {
         setSaveStatus('error');
       }
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [chapters, activeChapterId]);
+  }, [activeChapterId, bookTitle, chapters, cloudMode, cloudReady]);
 
   useEffect(() => {
+    if (!cloudMode || !cloudReady || !cloudContext) return undefined;
+    if (skipNextCloudSave.current) {
+      skipNextCloudSave.current = false;
+      return undefined;
+    }
+    setSaveStatus('saving');
+    const timer = window.setTimeout(() => {
+      void saveCloudStudioState(cloudContext, bookTitle, chapters)
+        .then(() => {
+          setCloudError(null);
+          setSaveStatus('saved');
+        })
+        .catch((error: unknown) => {
+          setCloudError(error instanceof Error ? error.message : 'Could not save your Studio workspace.');
+          setSaveStatus('error');
+        });
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [bookTitle, chapters, cloudContext, cloudMode, cloudReady]);
+
+  useEffect(() => {
+    if (cloudMode) return undefined;
     const flushLocalState = () => {
       try {
-        saveStudioState({ bookTitle: BOOK_TITLE, chapters, activeChapterId });
+        saveStudioState({ bookTitle, chapters, activeChapterId });
       } catch {
         // The normal debounced effect reports storage failures in the top bar.
       }
@@ -69,14 +152,12 @@ export default function App() {
       window.removeEventListener('beforeunload', flushLocalState);
       window.removeEventListener('pagehide', flushLocalState);
     };
-  }, [chapters, activeChapterId]);
+  }, [activeChapterId, bookTitle, chapters, cloudMode]);
 
   const updateChapterDocument = (chapterId: string, content: JSONContent, wordCount: number) => {
-    setChapters((currentChapters) => {
-      return currentChapters.map((chapter) => (
-        chapter.id === chapterId ? { ...chapter, content, wordCount } : chapter
-      ));
-    });
+    setChapters((currentChapters) => currentChapters.map((chapter) => (
+      chapter.id === chapterId ? { ...chapter, content, wordCount } : chapter
+    )));
   };
 
   const reorderChapter = (chapterId: string, targetSection: BinderSection, targetIndex: number) => {
@@ -103,12 +184,45 @@ export default function App() {
     });
   };
 
+  const addComment = async (chapterId: string, body: string) => {
+    const chapter = chapters.find((item) => item.id === chapterId);
+    if (!chapter) throw new Error('Chapter not found.');
+    if (cloudMode && cloudContext) {
+      setSaveStatus('saving');
+      const comment = await createCloudComment(cloudContext, chapterId, ownerName, body, chapter.title);
+      setComments((current) => [...current, comment]);
+      setSaveStatus('saved');
+      return;
+    }
+    setComments((current) => [...current, {
+      id: globalThis.crypto?.randomUUID?.() ?? `local-comment-${Date.now()}`,
+      chapterId,
+      author: ownerName,
+      initials: ownerName.split(/\s+/).map((part) => part[0] ?? '').join('').slice(0, 2).toUpperCase() || 'YO',
+      location: `${chapter.title} · chapter`,
+      body,
+      timestamp: 'Just now',
+      resolved: false,
+    }]);
+  };
+
+  const resolveComment = async (commentId: string, resolved: boolean) => {
+    const comment = comments.find((item) => item.id === commentId);
+    if (!comment) return;
+    if (cloudMode && cloudContext) {
+      setSaveStatus('saving');
+      await updateCloudComment(cloudContext, commentId, resolved);
+      setSaveStatus('saved');
+    }
+    setComments((current) => current.map((item) => item.id === commentId ? { ...item, resolved } : item));
+  };
+
   const exportBook = async () => {
     setExportError(null);
     setIsExporting(true);
     try {
-      const epub = await createEpub({ title: BOOK_TITLE, author: BOOK_AUTHOR, language: 'en', chapters });
-      downloadEpub(epub, BOOK_TITLE);
+      const epub = await createEpub({ title: bookTitle, author: BOOK_AUTHOR, language: 'en', chapters });
+      downloadEpub(epub, bookTitle);
     } catch {
       setExportError('Could not create the EPUB. Please try again.');
     } finally {
@@ -118,14 +232,15 @@ export default function App() {
 
   return (
     <div className="studio-app">
-      <TopBar bookTitle={BOOK_TITLE} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} isExporting={isExporting} exportError={exportError} onExport={exportBook} />
+      <TopBar bookTitle={bookTitle} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} isExporting={isExporting} exportError={exportError} onExport={exportBook} storageMode={cloudMode ? 'cloud' : 'local'} />
+      {cloudError && <div className="studio-cloud-alert" role="status">Cloud sync issue: {cloudError}</div>}
       <div className={`studio-workspace ${rightCollapsed ? 'right-collapsed' : ''}`}>
         <ChapterBinder chapters={chapters} activeChapterId={activeChapter.id} onSelect={(chapter) => setActiveChapterId(chapter.id)} onReorder={reorderChapter} />
-        <EditorCanvas key={activeChapter.id} chapter={activeChapter} mode={mode} onDocumentChange={updateChapterDocument} />
+        <EditorCanvas key={activeChapter.id} chapter={activeChapter} mode={mode} ownerId={cloudContext?.ownerId} onDocumentChange={updateChapterDocument} />
         {rightCollapsed ? (
           <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar">←<span>Review</span></button>
         ) : (
-          <ReviewSidebar chapter={activeChapter} panel={reviewPanel} comments={mockComments} onPanelChange={setReviewPanel} onCollapse={() => setRightCollapsed(true)} />
+          <ReviewSidebar chapter={activeChapter} panel={reviewPanel} comments={comments} onPanelChange={setReviewPanel} onCollapse={() => setRightCollapsed(true)} onAddComment={addComment} onResolveComment={resolveComment} />
         )}
       </div>
     </div>

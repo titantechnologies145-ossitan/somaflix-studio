@@ -1,4 +1,7 @@
-import type { Chapter } from '../types/studio';
+import type { JSONContent } from '@tiptap/core';
+import type { Chapter, BinderSection, ReviewComment } from '../types/studio';
+import { refreshStudioImageUrls } from './storage';
+import { supabase } from './supabase';
 
 export const STUDIO_STATE_KEY = 'somaflix-studio:the-art-of-beginning:v1';
 
@@ -18,6 +21,43 @@ interface StudioStateFallback {
   activeChapterId: string;
 }
 
+export interface CloudStudioContext {
+  ownerId: string;
+  bookId: string;
+}
+
+export interface CloudStudioSnapshot {
+  context: CloudStudioContext;
+  bookTitle: string;
+  chapters: Chapter[];
+  comments: ReviewComment[];
+}
+
+export interface CloudStudioFallback {
+  bookTitle: string;
+  author: string;
+  language: string;
+  chapters: Chapter[];
+}
+
+type DbSection = 'front' | 'body' | 'back';
+
+function toDbSection(section: BinderSection): DbSection {
+  if (section === 'front-matter') return 'front';
+  if (section === 'back-matter') return 'back';
+  return 'body';
+}
+
+function fromDbSection(section: unknown): BinderSection {
+  if (section === 'front') return 'front-matter';
+  if (section === 'back') return 'back-matter';
+  return 'body';
+}
+
+function cloneJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 function isChapter(value: unknown): value is Chapter {
   if (!value || typeof value !== 'object') return false;
   const chapter = value as Partial<Chapter>;
@@ -27,6 +67,191 @@ function isChapter(value: unknown): value is Chapter {
     && typeof chapter.wordCount === 'number'
     && !!chapter.content
     && typeof chapter.content === 'object';
+}
+
+function initialsFor(name: string) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+  return initials || 'SF';
+}
+
+function formatCommentTimestamp(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Recently';
+  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (seconds < 60) return 'Just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function chapterRowsForInsert(bookId: string, chapters: Chapter[]) {
+  const positions: Record<DbSection, number> = { front: 0, body: 0, back: 0 };
+  return chapters.map((chapter) => {
+    const section = toDbSection(chapter.section);
+    return {
+      book_id: bookId,
+      section,
+      title: chapter.title,
+      sort_order: positions[section]++,
+      content: cloneJson(chapter.content),
+      word_count: chapter.wordCount,
+    };
+  });
+}
+
+function mapChapterRow(row: Record<string, unknown>, content: JSONContent): Chapter {
+  return {
+    id: String(row.id),
+    title: String(row.title ?? 'Untitled chapter'),
+    section: fromDbSection(row.section),
+    content,
+    wordCount: Number(row.word_count ?? 0),
+    status: 'Draft',
+  };
+}
+
+function mapCommentRow(row: Record<string, unknown>, chapterTitle: string): ReviewComment {
+  const author = String(row.author_name ?? 'Studio author');
+  const createdAt = String(row.created_at ?? '');
+  return {
+    id: String(row.id),
+    chapterId: String(row.chapter_id),
+    author,
+    initials: initialsFor(author),
+    location: `${chapterTitle} · chapter`,
+    body: String(row.body ?? ''),
+    timestamp: formatCommentTimestamp(createdAt),
+    resolved: Boolean(row.resolved),
+  };
+}
+
+async function insertStarterChapters(bookId: string, chapters: Chapter[]) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('studio_chapters')
+    .insert(chapterRowsForInsert(bookId, chapters))
+    .select('id, book_id, section, title, sort_order, content, word_count');
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function loadCloudStudioState(ownerId: string, fallback: CloudStudioFallback): Promise<CloudStudioSnapshot> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+
+  const { data: existingBook, error: bookError } = await supabase
+    .from('studio_books')
+    .select('id, title, author, language, updated_at')
+    .eq('owner_id', ownerId)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (bookError) throw bookError;
+
+  let book = existingBook as Record<string, unknown> | null;
+  if (!book) {
+    const { data: createdBook, error: createBookError } = await supabase
+      .from('studio_books')
+      .insert({ owner_id: ownerId, title: fallback.bookTitle, author: fallback.author, language: fallback.language })
+      .select('id, title, author, language, updated_at')
+      .single();
+    if (createBookError) throw createBookError;
+    book = createdBook as Record<string, unknown>;
+  }
+
+  const bookId = String(book.id);
+  const { data: chapterRows, error: chapterError } = await supabase
+    .from('studio_chapters')
+    .select('id, book_id, section, title, sort_order, content, word_count')
+    .eq('book_id', bookId)
+    .order('section', { ascending: true })
+    .order('sort_order', { ascending: true });
+  if (chapterError) throw chapterError;
+
+  const rows = chapterRows ?? [];
+  const sourceRows = rows.length ? rows : await insertStarterChapters(bookId, fallback.chapters);
+  const chapters = await Promise.all(sourceRows.map(async (row) => {
+    const rawContent = (row.content && typeof row.content === 'object'
+      ? row.content
+      : { type: 'doc', content: [] }) as JSONContent;
+    const content = await refreshStudioImageUrls(rawContent);
+    return mapChapterRow(row as Record<string, unknown>, content);
+  }));
+  const sectionOrder: Record<BinderSection, number> = { 'front-matter': 0, body: 1, 'back-matter': 2 };
+  chapters.sort((a, b) => sectionOrder[a.section] - sectionOrder[b.section]);
+
+  const chapterTitles = new Map(chapters.map((chapter) => [chapter.id, chapter.title]));
+  const { data: commentRows, error: commentError } = await supabase
+    .from('studio_comments')
+    .select('id, book_id, chapter_id, author_name, body, resolved, created_at')
+    .eq('book_id', bookId)
+    .order('created_at', { ascending: true });
+  if (commentError) throw commentError;
+
+  return {
+    context: { ownerId, bookId },
+    bookTitle: String(book.title ?? fallback.bookTitle),
+    chapters,
+    comments: (commentRows ?? []).map((row) => mapCommentRow(row as Record<string, unknown>, chapterTitles.get(String(row.chapter_id)) ?? 'Chapter')),
+  };
+}
+
+export async function saveCloudStudioState(context: CloudStudioContext, bookTitle: string, chapters: Chapter[]) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const now = new Date().toISOString();
+  const { error: bookError } = await supabase
+    .from('studio_books')
+    .update({ title: bookTitle, updated_at: now })
+    .eq('id', context.bookId)
+    .eq('owner_id', context.ownerId);
+  if (bookError) throw bookError;
+
+  const positions: Record<DbSection, number> = { front: 0, body: 0, back: 0 };
+  for (const chapter of chapters) {
+    const section = toDbSection(chapter.section);
+    const { error } = await supabase
+      .from('studio_chapters')
+      .update({
+        section,
+        title: chapter.title,
+        sort_order: positions[section]++,
+        content: cloneJson(chapter.content),
+        word_count: chapter.wordCount,
+        updated_at: now,
+      })
+      .eq('id', chapter.id)
+      .eq('book_id', context.bookId);
+    if (error) throw error;
+  }
+}
+
+export async function createCloudComment(context: CloudStudioContext, chapterId: string, authorName: string, body: string, chapterTitle: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('studio_comments')
+    .insert({ book_id: context.bookId, chapter_id: chapterId, author_name: authorName, body, resolved: false })
+    .select('id, book_id, chapter_id, author_name, body, resolved, created_at')
+    .single();
+  if (error) throw error;
+  return mapCommentRow(data as Record<string, unknown>, chapterTitle);
+}
+
+export async function updateCloudComment(context: CloudStudioContext, commentId: string, resolved: boolean) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase
+    .from('studio_comments')
+    .update({ resolved })
+    .eq('id', commentId)
+    .eq('book_id', context.bookId);
+  if (error) throw error;
 }
 
 export function loadStudioState(fallback: StudioStateFallback): PersistedStudioState {

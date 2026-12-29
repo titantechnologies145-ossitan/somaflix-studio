@@ -20,6 +20,7 @@ export const ImageFigure = Node.create({
       caption: { default: '' },
       alignment: { default: 'center' as ImageAlignment },
       width: { default: '100%' as ImageWidth },
+      storagePath: { default: null },
     };
   },
 
@@ -37,6 +38,7 @@ export const ImageFigure = Node.create({
             caption: caption?.textContent ?? '',
             alignment: ['left', 'center', 'right'].includes(figure.dataset.alignment ?? '') ? figure.dataset.alignment as ImageAlignment : 'center',
             width: ['50%', '75%', '100%'].includes(figure.dataset.width ?? '') ? figure.dataset.width as ImageWidth : '100%',
+            storagePath: figure.dataset.storagePath ?? null,
           } satisfies ImageFigureAttrs;
         },
       },
@@ -51,6 +53,7 @@ export const ImageFigure = Node.create({
         'data-image-figure': '',
         'data-alignment': attrs.alignment,
         'data-width': attrs.width,
+        ...(attrs.storagePath ? { 'data-storage-path': attrs.storagePath } : {}),
       }),
       ['img', { src: attrs.src, alt: attrs.alt }],
       ['figcaption', attrs.caption],
