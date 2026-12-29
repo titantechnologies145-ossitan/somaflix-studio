@@ -6,6 +6,9 @@ import { StyleChecksPanel } from './StyleChecksPanel';
 interface ReviewSidebarProps {
   chapter: Chapter;
   chapters: Chapter[];
+  bookTitle: string;
+  bookAuthor: string;
+  language: string;
   panel: ReviewPanel;
   comments: ReviewComment[];
   onPanelChange: (panel: ReviewPanel) => void;
@@ -19,6 +22,7 @@ interface ReviewSidebarProps {
   onCreateNote: (input: Pick<StoryNote, 'category' | 'title' | 'body'>) => Promise<void>;
   onUpdateNote: (note: StoryNote) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
+  onSelectChapter: (chapterId: string) => void;
 }
 
 const NOTE_CATEGORIES: Array<{ value: StoryNoteCategory | 'all'; label: string }> = [
@@ -36,7 +40,7 @@ const NOTE_CATEGORY_LABELS: Record<StoryNoteCategory, string> = {
   research: 'Research',
 };
 
-export function ReviewSidebar({ chapter, chapters, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, snapshots, onSaveSnapshot, onRestoreSnapshot, notes, onCreateNote, onUpdateNote, onDeleteNote }: ReviewSidebarProps) {
+export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, language, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, snapshots, onSaveSnapshot, onRestoreSnapshot, notes, onCreateNote, onUpdateNote, onDeleteNote, onSelectChapter }: ReviewSidebarProps) {
   const [commentScope, setCommentScope] = useState<'chapter' | 'all'>('chapter');
   const [isAddingComment, setIsAddingComment] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
@@ -258,7 +262,7 @@ export function ReviewSidebar({ chapter, chapters, panel, comments, onPanelChang
           )) : <p className="empty-comments">No snapshots for this chapter yet.</p>}
         </section>
       ) : panel === 'checks' ? (
-        <StyleChecksPanel chapter={chapter} chapters={chapters} />
+        <StyleChecksPanel chapter={chapter} chapters={chapters} bookTitle={bookTitle} bookAuthor={bookAuthor} language={language} onSelectChapter={onSelectChapter} />
       ) : (
         <DevicePreview chapter={chapter} compact />
       )}
