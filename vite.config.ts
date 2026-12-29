@@ -17,7 +17,7 @@ export default defineConfig({
             {
               name: 'tiptap-vendor',
               test: /[\\/]node_modules[\\/](?:@tiptap|@prosemirror|prosemirror-[^\\/]+)[\\/]/,
-              includeDependenciesRecursively: false,
+              includeDependenciesRecursively: true,
             },
             {
               name: 'supabase-vendor',
