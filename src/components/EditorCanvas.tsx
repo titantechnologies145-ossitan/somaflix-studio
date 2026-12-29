@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -7,6 +8,8 @@ import type { JSONContent } from '@tiptap/core';
 import type { Chapter, StudioMode } from '../types/studio';
 import { countDocumentWords } from '../editor/document';
 import { normalizePastedText, sanitizePastedHtml } from '../editor/pasteScrubber';
+import { studioExtensions } from '../editor/extensions';
+import { imageFilesFromDataTransfer, imageFilesFromList, insertImageFiles, insertImageFilesAtView } from '../editor/imageInsertion';
 import { DevicePreview } from './DevicePreview';
 
 interface EditorCanvasProps {
@@ -34,9 +37,11 @@ function ToolbarButton({
 }
 
 export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const editor = useEditor({
     extensions: [
       StarterKit,
+      ...studioExtensions,
       Placeholder.configure({ placeholder: 'Start writing this chapter…' }),
       Typography,
     ],
@@ -49,6 +54,29 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
       transformPastedHTML: (html) => sanitizePastedHtml(html),
       transformPastedText: (text) => normalizePastedText(text),
       transformPasted: (slice) => slice.openStart || slice.openEnd ? new Slice(slice.content, 0, 0) : slice,
+      handlePaste: (view, event) => {
+        const files = imageFilesFromDataTransfer(event.clipboardData);
+        if (!files.length) return false;
+        event.preventDefault();
+        insertImageFilesAtView(view, files);
+        return true;
+      },
+      handleDrop: (view, event) => {
+        const files = imageFilesFromDataTransfer(event.dataTransfer);
+        if (!files.length) return false;
+        event.preventDefault();
+        const dropPosition = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        insertImageFilesAtView(view, files, dropPosition);
+        return true;
+      },
+      handleDOMEvents: {
+        dragover: (_view, event) => {
+          const dragEvent = event as DragEvent;
+          if (!dragEvent.dataTransfer?.types.includes('Files')) return false;
+          dragEvent.preventDefault();
+          return true;
+        },
+      },
     },
     onUpdate: ({ editor: currentEditor }) => {
       const content = currentEditor.getJSON();
@@ -75,6 +103,12 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
       </main>
     );
   }
+
+  const handleFileSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = imageFilesFromList(event.currentTarget.files);
+    if (files.length) insertImageFiles(editor, files);
+    event.currentTarget.value = '';
+  };
 
   const blockType = editor.isActive('heading', { level: 1 })
     ? 'heading-1'
@@ -118,6 +152,9 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
         <span className="toolbar-divider" />
         <ToolbarButton label="↶" disabled={!editor.can().chain().focus().undo().run()} onClick={() => editor.chain().focus().undo().run()} />
         <ToolbarButton label="↷" disabled={!editor.can().chain().focus().redo().run()} onClick={() => editor.chain().focus().redo().run()} />
+        <span className="toolbar-divider" />
+        <button className="image-insert-button" type="button" onClick={() => fileInputRef.current?.click()}><span aria-hidden="true">▧</span> Image</button>
+        <input ref={fileInputRef} className="image-file-input" type="file" accept="image/*" multiple onChange={handleFileSelection} />
         <span className="toolbar-divider" />
         <button className="suggesting-active" disabled type="button" title="Track Changes will be added in the collaboration phase"><span className="suggest-dot" /> Suggesting</button>
       </div>

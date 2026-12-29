@@ -12,6 +12,7 @@ const blockNodeTypes = new Set([
   'codeBlock',
   'heading',
   'horizontalRule',
+  'imageFigure',
   'listItem',
   'orderedList',
   'paragraph',
@@ -21,8 +22,10 @@ function collectText(node: JSONContent): string {
   if (node.type === 'text') return node.text ?? '';
   if (node.type === 'hardBreak') return '\n';
 
+  const ownText = node.type === 'imageFigure' && typeof node.attrs?.caption === 'string' ? node.attrs.caption : '';
   const nestedText = node.content?.map(collectText).join('') ?? '';
-  return blockNodeTypes.has(node.type ?? '') ? `${nestedText}\n` : nestedText;
+  const text = `${ownText}${nestedText}`;
+  return blockNodeTypes.has(node.type ?? '') ? `${text}\n` : text;
 }
 
 export function countDocumentWords(document: JSONContent) {

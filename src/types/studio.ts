@@ -3,6 +3,16 @@ import type { JSONContent } from '@tiptap/core';
 export type BinderSection = 'front-matter' | 'body' | 'back-matter';
 export type StudioMode = 'editor' | 'preview';
 export type ReviewPanel = 'comments' | 'preview';
+export type ImageAlignment = 'left' | 'center' | 'right';
+export type ImageWidth = '50%' | '75%' | '100%';
+
+export interface ImageFigureAttrs {
+  src: string;
+  alt: string;
+  caption: string;
+  alignment: ImageAlignment;
+  width: ImageWidth;
+}
 
 export interface Chapter {
   id: string;
