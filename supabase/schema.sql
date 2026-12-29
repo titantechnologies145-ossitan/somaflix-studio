@@ -16,6 +16,11 @@ create table if not exists public.studio_books (
   updated_at timestamptz not null default timezone('utc', now())
 );
 
+-- Optional publishing metadata stays in one JSONB document so older Studio
+-- rows remain valid and the metadata form can evolve without table churn.
+alter table public.studio_books
+  add column if not exists publish_metadata jsonb not null default '{}'::jsonb;
+
 create table if not exists public.studio_chapters (
   id uuid primary key default gen_random_uuid(),
   book_id uuid not null references public.studio_books(id) on delete cascade,

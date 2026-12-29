@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
-import type { Chapter, BinderSection, ChapterSnapshot, ChapterStatus, ReviewComment, StoryNote, StoryNoteCategory } from '../types/studio';
+import type { Chapter, BinderSection, ChapterSnapshot, ChapterStatus, PublishMetadata, ReviewComment, StoryNote, StoryNoteCategory } from '../types/studio';
 import { refreshStudioImageUrls } from './storage';
 import { supabase } from './supabase';
 
@@ -14,6 +14,7 @@ export interface PersistedStudioState {
   bookTitle: string;
   chapters: Chapter[];
   activeChapterId: string;
+  publishMetadata?: PublishMetadata;
   savedAt: string;
 }
 
@@ -21,6 +22,7 @@ interface StudioStateFallback {
   bookTitle: string;
   chapters: Chapter[];
   activeChapterId: string;
+  publishMetadata?: PublishMetadata;
 }
 
 export interface CloudStudioContext {
@@ -31,6 +33,8 @@ export interface CloudStudioContext {
 export interface CloudStudioSnapshot {
   context: CloudStudioContext;
   bookTitle: string;
+  bookAuthor: string;
+  publishMetadata: PublishMetadata;
   chapters: Chapter[];
   comments: ReviewComment[];
 }
@@ -40,6 +44,52 @@ export interface CloudStudioFallback {
   author: string;
   language: string;
   chapters: Chapter[];
+  publishMetadata?: PublishMetadata;
+}
+
+export const DEFAULT_PUBLISH_METADATA: PublishMetadata = {
+  subtitle: '',
+  blurb: '',
+  isbnEbook: '',
+  isbnPrint: '',
+  publisher: 'SomaFlix',
+  publicationDate: '',
+  language: 'en',
+  bisacCategories: [],
+  keywords: [],
+  coverVariation: 'default',
+  readerSlug: 'the-art-of-beginning',
+};
+
+export function normalizePublishMetadata(value: unknown, fallbackLanguage = DEFAULT_PUBLISH_METADATA.language): PublishMetadata {
+  const raw = value && typeof value === 'object' ? value as Partial<PublishMetadata> : {};
+  const list = (input: unknown) => Array.isArray(input)
+    ? input.filter((item): item is string => typeof item === 'string').map((item) => item.trim()).filter(Boolean)
+    : [];
+  return {
+    ...DEFAULT_PUBLISH_METADATA,
+    ...raw,
+    subtitle: typeof raw.subtitle === 'string' ? raw.subtitle : '',
+    blurb: typeof raw.blurb === 'string' ? raw.blurb : '',
+    isbnEbook: typeof raw.isbnEbook === 'string' ? raw.isbnEbook : '',
+    isbnPrint: typeof raw.isbnPrint === 'string' ? raw.isbnPrint : '',
+    publisher: typeof raw.publisher === 'string' ? raw.publisher : DEFAULT_PUBLISH_METADATA.publisher,
+    publicationDate: typeof raw.publicationDate === 'string' ? raw.publicationDate : '',
+    language: typeof raw.language === 'string' && raw.language.trim() ? raw.language : fallbackLanguage,
+    bisacCategories: list(raw.bisacCategories),
+    keywords: list(raw.keywords),
+    coverVariation: raw.coverVariation === 'minimal' || raw.coverVariation === 'serif' ? raw.coverVariation : 'default',
+    readerSlug: typeof raw.readerSlug === 'string' ? raw.readerSlug : DEFAULT_PUBLISH_METADATA.readerSlug,
+    ...(typeof raw.coverLabel === 'string' ? { coverLabel: raw.coverLabel } : {}),
+    ...(typeof raw.coverUrl === 'string' ? { coverUrl: raw.coverUrl } : {}),
+  };
+}
+
+function isMissingPublishMetadataColumn(error: unknown) {
+  const candidate = error as { code?: string; message?: string } | null;
+  return candidate?.code === '42703'
+    || candidate?.code === 'PGRST204'
+    || /publish_metadata|column .* does not exist/i.test(candidate?.message ?? '');
 }
 
 type DbSection = 'front' | 'body' | 'back';
@@ -172,24 +222,48 @@ async function insertStarterChapters(bookId: string, chapters: Chapter[]) {
 export async function loadCloudStudioState(ownerId: string, fallback: CloudStudioFallback): Promise<CloudStudioSnapshot> {
   if (!supabase) throw new Error('Supabase is not configured.');
 
-  const { data: existingBook, error: bookError } = await supabase
+  const withMetadata = await supabase
     .from('studio_books')
-    .select('id, title, author, language, updated_at')
+    .select('id, title, author, language, publish_metadata, updated_at')
     .eq('owner_id', ownerId)
     .order('updated_at', { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (bookError) throw bookError;
+  let existingBook = withMetadata.data as Record<string, unknown> | null;
+  if (withMetadata.error && isMissingPublishMetadataColumn(withMetadata.error)) {
+    const legacy = await supabase
+      .from('studio_books')
+      .select('id, title, author, language, updated_at')
+      .eq('owner_id', ownerId)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (legacy.error) throw legacy.error;
+    existingBook = legacy.data as Record<string, unknown> | null;
+  } else if (withMetadata.error) {
+    throw withMetadata.error;
+  }
 
   let book = existingBook as Record<string, unknown> | null;
   if (!book) {
-    const { data: createdBook, error: createBookError } = await supabase
+    const metadata = normalizePublishMetadata(fallback.publishMetadata, fallback.language);
+    const createdWithMetadata = await supabase
       .from('studio_books')
-      .insert({ owner_id: ownerId, title: fallback.bookTitle, author: fallback.author, language: fallback.language })
-      .select('id, title, author, language, updated_at')
+      .insert({ owner_id: ownerId, title: fallback.bookTitle, author: fallback.author, language: fallback.language, publish_metadata: metadata })
+      .select('id, title, author, language, publish_metadata, updated_at')
       .single();
-    if (createBookError) throw createBookError;
-    book = createdBook as Record<string, unknown>;
+    if (createdWithMetadata.error && isMissingPublishMetadataColumn(createdWithMetadata.error)) {
+      const legacy = await supabase
+        .from('studio_books')
+        .insert({ owner_id: ownerId, title: fallback.bookTitle, author: fallback.author, language: fallback.language })
+        .select('id, title, author, language, updated_at')
+        .single();
+      if (legacy.error) throw legacy.error;
+      book = legacy.data as Record<string, unknown>;
+    } else {
+      if (createdWithMetadata.error) throw createdWithMetadata.error;
+      book = createdWithMetadata.data as Record<string, unknown>;
+    }
   }
 
   const bookId = String(book.id);
@@ -224,20 +298,32 @@ export async function loadCloudStudioState(ownerId: string, fallback: CloudStudi
   return {
     context: { ownerId, bookId },
     bookTitle: String(book.title ?? fallback.bookTitle),
+    bookAuthor: String(book.author ?? fallback.author),
+    publishMetadata: normalizePublishMetadata(book.publish_metadata ?? fallback.publishMetadata, String(book.language ?? fallback.language)),
     chapters,
     comments: (commentRows ?? []).map((row) => mapCommentRow(row as Record<string, unknown>, chapterTitles.get(String(row.chapter_id)) ?? 'Chapter')),
   };
 }
 
-export async function saveCloudStudioState(context: CloudStudioContext, bookTitle: string, chapters: Chapter[]) {
+export async function saveCloudStudioState(context: CloudStudioContext, bookTitle: string, chapters: Chapter[], publishMetadata?: PublishMetadata) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const now = new Date().toISOString();
-  const { error: bookError } = await supabase
+  const metadata = normalizePublishMetadata(publishMetadata);
+  const withMetadata = await supabase
     .from('studio_books')
-    .update({ title: bookTitle, updated_at: now })
+    .update({ title: bookTitle, language: metadata.language, updated_at: now, publish_metadata: metadata })
     .eq('id', context.bookId)
     .eq('owner_id', context.ownerId);
-  if (bookError) throw bookError;
+  if (withMetadata.error && isMissingPublishMetadataColumn(withMetadata.error)) {
+    const legacy = await supabase
+      .from('studio_books')
+      .update({ title: bookTitle, language: metadata.language, updated_at: now })
+      .eq('id', context.bookId)
+      .eq('owner_id', context.ownerId);
+    if (legacy.error) throw legacy.error;
+  } else if (withMetadata.error) {
+    throw withMetadata.error;
+  }
 
   const positions: Record<DbSection, number> = { front: 0, body: 0, back: 0 };
   for (const chapter of chapters) {
@@ -494,6 +580,7 @@ export function loadStudioState(fallback: StudioStateFallback): PersistedStudioS
       bookTitle: typeof saved.bookTitle === 'string' ? saved.bookTitle : fallback.bookTitle,
       chapters: saved.chapters.map((chapter) => ({ ...chapter, status: normalizeChapterStatus(chapter.status) })),
       activeChapterId,
+      publishMetadata: normalizePublishMetadata(saved.publishMetadata ?? fallback.publishMetadata),
       savedAt: typeof saved.savedAt === 'string' ? saved.savedAt : new Date().toISOString(),
     };
   } catch {
@@ -502,6 +589,7 @@ export function loadStudioState(fallback: StudioStateFallback): PersistedStudioS
       bookTitle: fallback.bookTitle,
       chapters: fallback.chapters,
       activeChapterId: fallback.activeChapterId,
+      publishMetadata: normalizePublishMetadata(fallback.publishMetadata),
       savedAt: new Date().toISOString(),
     };
   }
@@ -510,6 +598,7 @@ export function loadStudioState(fallback: StudioStateFallback): PersistedStudioS
 export function saveStudioState(state: Omit<PersistedStudioState, 'version' | 'savedAt'>) {
   const payload: PersistedStudioState = {
     ...state,
+    publishMetadata: normalizePublishMetadata(state.publishMetadata),
     version: 1,
     savedAt: new Date().toISOString(),
   };

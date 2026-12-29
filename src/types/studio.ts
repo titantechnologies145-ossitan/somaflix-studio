@@ -2,12 +2,29 @@ import type { JSONContent } from '@tiptap/core';
 
 export type BinderSection = 'front-matter' | 'body' | 'back-matter';
 export type StudioMode = 'editor' | 'preview';
-export type ReviewPanel = 'comments' | 'story-bible' | 'snapshots' | 'checks' | 'preview';
+export type ReviewPanel = 'comments' | 'story-bible' | 'snapshots' | 'checks' | 'publish' | 'preview';
 export type ImageAlignment = 'left' | 'center' | 'right';
 export type ImageWidth = '50%' | '75%' | '100%';
 export type ImageLayout = 'inline' | 'full-bleed' | 'separate-page' | 'wrap-left' | 'wrap-right';
 export type ImageEdition = 'both' | 'ebook' | 'print';
 export type ChapterStatus = 'draft' | 'under_review' | 'locked';
+export type CoverVariation = 'default' | 'minimal' | 'serif';
+
+export interface PublishMetadata {
+  subtitle: string;
+  blurb: string;
+  isbnEbook: string;
+  isbnPrint: string;
+  publisher: string;
+  publicationDate: string;
+  language: string;
+  bisacCategories: string[];
+  keywords: string[];
+  coverVariation: CoverVariation;
+  readerSlug: string;
+  coverLabel?: string;
+  coverUrl?: string;
+}
 
 export interface ImageFigureAttrs {
   src: string;

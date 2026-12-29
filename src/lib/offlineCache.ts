@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
-import type { BinderSection, ChapterStatus } from '../types/studio';
+import type { BinderSection, ChapterStatus, PublishMetadata } from '../types/studio';
 
 const DB_NAME = 'somaflix-studio-offline';
 const DB_VERSION = 1;
@@ -14,6 +14,7 @@ export interface OfflineBookDraft {
   id: string;
   ownerId: string;
   title: string;
+  publishMetadata?: PublishMetadata;
   localUpdatedAt: string;
   syncedAt: string | null;
   dirty: boolean;

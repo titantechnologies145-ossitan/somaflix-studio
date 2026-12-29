@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import type { Chapter, ChapterSnapshot, ReviewComment, ReviewPanel, StoryNote, StoryNoteCategory } from '../types/studio';
+import type { Chapter, ChapterSnapshot, PublishMetadata, ReviewComment, ReviewPanel, StoryNote, StoryNoteCategory } from '../types/studio';
 import { DevicePreview } from './DevicePreview';
 import { StyleChecksPanel } from './StyleChecksPanel';
+import { PublishMetadataPanel } from './PublishMetadataPanel';
 
 interface ReviewSidebarProps {
   chapter: Chapter;
@@ -23,6 +24,8 @@ interface ReviewSidebarProps {
   onUpdateNote: (note: StoryNote) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
   onSelectChapter: (chapterId: string) => void;
+  publishMetadata: PublishMetadata;
+  onPublishMetadataChange: (metadata: PublishMetadata) => void;
 }
 
 const NOTE_CATEGORIES: Array<{ value: StoryNoteCategory | 'all'; label: string }> = [
@@ -40,7 +43,7 @@ const NOTE_CATEGORY_LABELS: Record<StoryNoteCategory, string> = {
   research: 'Research',
 };
 
-export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, language, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, snapshots, onSaveSnapshot, onRestoreSnapshot, notes, onCreateNote, onUpdateNote, onDeleteNote, onSelectChapter }: ReviewSidebarProps) {
+export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, language, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, snapshots, onSaveSnapshot, onRestoreSnapshot, notes, onCreateNote, onUpdateNote, onDeleteNote, onSelectChapter, publishMetadata, onPublishMetadataChange }: ReviewSidebarProps) {
   const [commentScope, setCommentScope] = useState<'chapter' | 'all'>('chapter');
   const [isAddingComment, setIsAddingComment] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
@@ -189,6 +192,7 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
         <button className={panel === 'story-bible' ? 'active' : ''} onClick={() => onPanelChange('story-bible')} type="button">Story Bible <span>{notes.length}</span></button>
         <button className={panel === 'snapshots' ? 'active' : ''} onClick={() => onPanelChange('snapshots')} type="button">Snapshots <span>{snapshots.length}</span></button>
         <button className={panel === 'checks' ? 'active' : ''} onClick={() => onPanelChange('checks')} type="button">Checks</button>
+        <button className={panel === 'publish' ? 'active' : ''} onClick={() => onPanelChange('publish')} type="button">Publish</button>
         <button className={panel === 'preview' ? 'active' : ''} onClick={() => onPanelChange('preview')} type="button">Device preview</button>
       </div>
       {panel === 'comments' ? (
@@ -263,6 +267,8 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
         </section>
       ) : panel === 'checks' ? (
         <StyleChecksPanel chapter={chapter} chapters={chapters} bookTitle={bookTitle} bookAuthor={bookAuthor} language={language} onSelectChapter={onSelectChapter} />
+      ) : panel === 'publish' ? (
+        <PublishMetadataPanel bookTitle={bookTitle} author={bookAuthor} metadata={publishMetadata} onChange={onPublishMetadataChange} />
       ) : (
         <DevicePreview chapter={chapter} compact />
       )}
