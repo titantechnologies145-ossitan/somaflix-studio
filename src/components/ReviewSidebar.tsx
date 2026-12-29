@@ -1,9 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import type { Chapter, ChapterSnapshot, ReviewComment, ReviewPanel, StoryNote, StoryNoteCategory } from '../types/studio';
 import { DevicePreview } from './DevicePreview';
+import { StyleChecksPanel } from './StyleChecksPanel';
 
 interface ReviewSidebarProps {
   chapter: Chapter;
+  chapters: Chapter[];
   panel: ReviewPanel;
   comments: ReviewComment[];
   onPanelChange: (panel: ReviewPanel) => void;
@@ -34,7 +36,7 @@ const NOTE_CATEGORY_LABELS: Record<StoryNoteCategory, string> = {
   research: 'Research',
 };
 
-export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, snapshots, onSaveSnapshot, onRestoreSnapshot, notes, onCreateNote, onUpdateNote, onDeleteNote }: ReviewSidebarProps) {
+export function ReviewSidebar({ chapter, chapters, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, snapshots, onSaveSnapshot, onRestoreSnapshot, notes, onCreateNote, onUpdateNote, onDeleteNote }: ReviewSidebarProps) {
   const [commentScope, setCommentScope] = useState<'chapter' | 'all'>('chapter');
   const [isAddingComment, setIsAddingComment] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
@@ -182,6 +184,7 @@ export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onColla
         <button className={panel === 'comments' ? 'active' : ''} onClick={() => onPanelChange('comments')} type="button">Comments <span>{visibleComments.filter((comment) => !comment.resolved).length}</span></button>
         <button className={panel === 'story-bible' ? 'active' : ''} onClick={() => onPanelChange('story-bible')} type="button">Story Bible <span>{notes.length}</span></button>
         <button className={panel === 'snapshots' ? 'active' : ''} onClick={() => onPanelChange('snapshots')} type="button">Snapshots <span>{snapshots.length}</span></button>
+        <button className={panel === 'checks' ? 'active' : ''} onClick={() => onPanelChange('checks')} type="button">Checks</button>
         <button className={panel === 'preview' ? 'active' : ''} onClick={() => onPanelChange('preview')} type="button">Device preview</button>
       </div>
       {panel === 'comments' ? (
@@ -254,6 +257,8 @@ export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onColla
             </article>
           )) : <p className="empty-comments">No snapshots for this chapter yet.</p>}
         </section>
+      ) : panel === 'checks' ? (
+        <StyleChecksPanel chapter={chapter} chapters={chapters} />
       ) : (
         <DevicePreview chapter={chapter} compact />
       )}

@@ -2,7 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 
 export type BinderSection = 'front-matter' | 'body' | 'back-matter';
 export type StudioMode = 'editor' | 'preview';
-export type ReviewPanel = 'comments' | 'story-bible' | 'snapshots' | 'preview';
+export type ReviewPanel = 'comments' | 'story-bible' | 'snapshots' | 'checks' | 'preview';
 export type ImageAlignment = 'left' | 'center' | 'right';
 export type ImageWidth = '50%' | '75%' | '100%';
 export type ImageLayout = 'inline' | 'full-bleed' | 'separate-page' | 'wrap-left' | 'wrap-right';
