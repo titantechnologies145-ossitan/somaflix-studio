@@ -6,27 +6,38 @@ import { ReviewSidebar } from './components/ReviewSidebar';
 import { TopBar } from './components/TopBar';
 import { mockChapters, mockComments } from './mock/studioData';
 import type { JSONContent } from '@tiptap/core';
-import type { BinderSection, Chapter, ChapterSnapshot, ChapterStatus, PublishMetadata, ReviewComment, ReviewPanel, StoryNote, StudioMediaAsset, StudioMode } from './types/studio';
+import type { BetaFeedback, BetaLink, BinderSection, Chapter, ChapterSnapshot, ChapterStatus, PublishMetadata, ReviewComment, ReviewPanel, StoryNote, StudioMediaAsset, StudioMode } from './types/studio';
 import { ObjectUrlRegistry } from './editor/objectUrlRegistry';
 import {
   createCloudComment,
+  createCloudBetaLink,
+  createLocalBetaLink,
   createCloudChapterSnapshot,
   createCloudStoryNote,
   createLocalChapterSnapshot,
   createLocalStoryNote,
   deleteCloudStoryNote,
+  deleteCloudBetaLink,
+  deleteLocalBetaLink,
+  deactivateCloudBetaLink,
   deleteLocalStoryNote,
   loadCloudChapterSnapshots,
+  loadCloudBetaFeedback,
+  loadCloudBetaLinks,
   loadCloudStoryNotes,
   loadCloudStudioState,
   loadLocalChapterSnapshots,
+  loadLocalBetaFeedback,
+  loadLocalBetaLinks,
   loadLocalStoryNotes,
   loadStudioState,
   saveCloudStudioState,
   saveStudioState,
+  updateLocalBetaLink,
   updateCloudStoryNote,
   updateLocalStoryNote,
   updateCloudComment,
+  type BetaLinkInput,
   DEFAULT_PUBLISH_METADATA,
   type CloudStudioContext,
   type SaveStatus,
@@ -98,6 +109,8 @@ export default function App() {
   const [comments, setComments] = useState<ReviewComment[]>(cloudMode ? [] : mockComments);
   const [snapshots, setSnapshots] = useState<ChapterSnapshot[]>([]);
   const [storyNotes, setStoryNotes] = useState<StoryNote[]>([]);
+  const [betaLinks, setBetaLinks] = useState<BetaLink[]>([]);
+  const [betaFeedback, setBetaFeedback] = useState<BetaFeedback[]>([]);
   const [listedMediaAssets, setListedMediaAssets] = useState<StudioMediaAsset[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -397,6 +410,30 @@ export default function App() {
       setStoryNotes(loadLocalStoryNotes());
     };
     void loadStoryNotes();
+    return () => { cancelled = true; };
+  }, [cloudContext, cloudMode, cloudReady]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadBetaWorkspace = async () => {
+      if (cloudMode && cloudContext && cloudReady) {
+        try {
+          const [links, feedback] = await Promise.all([loadCloudBetaLinks(cloudContext), loadCloudBetaFeedback(cloudContext)]);
+          if (!cancelled) {
+            setBetaLinks(links);
+            setBetaFeedback(feedback);
+          }
+          return;
+        } catch {
+          // A Studio project can be upgraded later; local links remain usable meanwhile.
+        }
+      }
+      if (!cancelled) {
+        setBetaLinks(loadLocalBetaLinks(cloudContext?.bookId ?? 'local-book'));
+        setBetaFeedback(loadLocalBetaFeedback(cloudContext?.bookId ?? 'local-book'));
+      }
+    };
+    void loadBetaWorkspace();
     return () => { cancelled = true; };
   }, [cloudContext, cloudMode, cloudReady]);
 
@@ -738,6 +775,26 @@ export default function App() {
     setPublishMetadata(nextMetadata);
   };
 
+  const createBetaLink = async (input: BetaLinkInput) => {
+    const link = cloudMode && cloudContext
+      ? await createCloudBetaLink(cloudContext, input)
+      : createLocalBetaLink(cloudContext?.ownerId ?? 'local-owner', cloudContext?.bookId ?? 'local-book', input);
+    setBetaLinks((current) => [link, ...current]);
+  };
+
+  const deactivateBetaLink = async (link: BetaLink) => {
+    if (cloudMode && cloudContext && !link.id.startsWith('local-beta-')) await deactivateCloudBetaLink(cloudContext, link.id);
+    else updateLocalBetaLink(link.id, { active: false });
+    setBetaLinks((current) => current.map((item) => item.id === link.id ? { ...item, active: false } : item));
+  };
+
+  const deleteBetaLink = async (link: BetaLink) => {
+    if (cloudMode && cloudContext && !link.id.startsWith('local-beta-')) await deleteCloudBetaLink(cloudContext, link.id);
+    else deleteLocalBetaLink(link.id);
+    setBetaLinks((current) => current.filter((item) => item.id !== link.id));
+    setBetaFeedback((current) => current.filter((item) => item.betaLinkId !== link.id));
+  };
+
   const exportBook = async () => {
     setExportError(null);
     setIsExporting(true);
@@ -787,7 +844,7 @@ export default function App() {
         {rightCollapsed ? (
           <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar">←<span>Review</span></button>
         ) : (
-          <ReviewSidebar chapter={activeChapter} chapters={chapters} bookTitle={bookTitle} bookAuthor={bookAuthor} language={publishMetadata.language} publishMetadata={publishMetadata} onPublishMetadataChange={updatePublishMetadata} panel={reviewPanel} comments={comments} snapshots={snapshots} notes={storyNotes} onPanelChange={setReviewPanel} onCollapse={() => setRightCollapsed(true)} onAddComment={addComment} onResolveComment={resolveComment} onSaveSnapshot={saveSnapshot} onRestoreSnapshot={restoreSnapshot} onCreateNote={createStoryNote} onUpdateNote={updateStoryNote} onDeleteNote={deleteStoryNote} onSelectChapter={setActiveChapterId} />
+          <ReviewSidebar chapter={activeChapter} chapters={chapters} bookTitle={bookTitle} bookAuthor={bookAuthor} language={publishMetadata.language} publishMetadata={publishMetadata} onPublishMetadataChange={updatePublishMetadata} betaLinks={betaLinks} betaFeedback={betaFeedback} onCreateBetaLink={createBetaLink} onDeactivateBetaLink={deactivateBetaLink} onDeleteBetaLink={deleteBetaLink} panel={reviewPanel} comments={comments} snapshots={snapshots} notes={storyNotes} onPanelChange={setReviewPanel} onCollapse={() => setRightCollapsed(true)} onAddComment={addComment} onResolveComment={resolveComment} onSaveSnapshot={saveSnapshot} onRestoreSnapshot={restoreSnapshot} onCreateNote={createStoryNote} onUpdateNote={updateStoryNote} onDeleteNote={deleteStoryNote} onSelectChapter={setActiveChapterId} />
         )}
       </div>
     </div>

@@ -1,11 +1,13 @@
 import type { JSONContent } from '@tiptap/core';
-import type { Chapter, BinderSection, ChapterSnapshot, ChapterStatus, PublishMetadata, ReviewComment, StoryNote, StoryNoteCategory } from '../types/studio';
+import type { BetaChapterScope, BetaFeedback, BetaLink, Chapter, BinderSection, ChapterSnapshot, ChapterStatus, PublishMetadata, ReviewComment, StoryNote, StoryNoteCategory } from '../types/studio';
 import { refreshStudioImageUrls } from './storage';
 import { supabase } from './supabase';
 
 export const STUDIO_STATE_KEY = 'somaflix-studio:the-art-of-beginning:v1';
 export const STUDIO_SNAPSHOTS_KEY = `${STUDIO_STATE_KEY}:snapshots`;
 export const STUDIO_STORY_NOTES_KEY = `${STUDIO_STATE_KEY}:story-notes`;
+export const STUDIO_BETA_LINKS_KEY = `${STUDIO_STATE_KEY}:beta-links`;
+export const STUDIO_BETA_FEEDBACK_KEY = `${STUDIO_STATE_KEY}:beta-feedback`;
 
 export type SaveStatus = 'saving' | 'saved' | 'error';
 
@@ -45,6 +47,33 @@ export interface CloudStudioFallback {
   language: string;
   chapters: Chapter[];
   publishMetadata?: PublishMetadata;
+}
+
+export interface BetaLinkInput {
+  label: string;
+  chapterScope: BetaChapterScope;
+  chapterIds: string[];
+  expiresAt: string | null;
+}
+
+export interface BetaFeedbackInput {
+  betaLinkId: string;
+  betaToken?: string;
+  bookId: string;
+  chapterId: string;
+  readerName: string;
+  rating: number;
+  reaction: string;
+  note: string;
+  paragraphRef?: string;
+}
+
+export interface BetaReaderContent {
+  link: BetaLink;
+  title: string;
+  author: string;
+  language: string;
+  chapters: Chapter[];
 }
 
 export const DEFAULT_PUBLISH_METADATA: PublishMetadata = {
@@ -344,6 +373,184 @@ export async function saveCloudStudioState(context: CloudStudioContext, bookTitl
     if (error) throw error;
   }
   return { syncedAt: now };
+}
+
+const BETA_LINK_SELECT = 'id, book_id, owner_id, token, label, chapter_scope, chapter_ids, active, expires_at, created_at';
+const BETA_FEEDBACK_SELECT = 'id, beta_link_id, book_id, chapter_id, reader_name, rating, reaction, note, paragraph_ref, created_at';
+
+function randomBetaToken() {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  return uuid ? uuid.replace(/-/g, '') : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+}
+
+function mapBetaLinkRow(row: Record<string, unknown>): BetaLink {
+  const bookId = row.book_id ?? row.bookId;
+  const ownerId = row.owner_id ?? row.ownerId;
+  const chapterScope = row.chapter_scope ?? row.chapterScope;
+  const chapterIds = row.chapter_ids ?? row.chapterIds;
+  const expiresAt = row.expires_at ?? row.expiresAt;
+  const createdAt = row.created_at ?? row.createdAt;
+  return {
+    id: String(row.id), bookId: String(bookId ?? 'local-book'), ownerId: String(ownerId ?? 'local-owner'), token: String(row.token),
+    label: String(row.label ?? 'Beta reader link'), chapterScope: chapterScope === 'selected' ? 'selected' : 'all',
+    chapterIds: Array.isArray(chapterIds) ? chapterIds.filter((id): id is string => typeof id === 'string') : [],
+    active: row.active !== false, expiresAt: typeof expiresAt === 'string' ? expiresAt : null,
+    createdAt: String(createdAt ?? new Date().toISOString()),
+  };
+}
+
+function mapBetaFeedbackRow(row: Record<string, unknown>): BetaFeedback {
+  const rating = Number(row.rating ?? 0);
+  return {
+    id: String(row.id), betaLinkId: String(row.beta_link_id ?? row.betaLinkId), bookId: String(row.book_id ?? row.bookId), chapterId: String(row.chapter_id ?? row.chapterId),
+    readerName: String(row.reader_name ?? row.readerName ?? 'Anonymous reader'), rating: Math.max(1, Math.min(5, Number.isFinite(rating) ? rating : 1)),
+    reaction: String(row.reaction ?? ''), note: String(row.note ?? ''), paragraphRef: String(row.paragraph_ref ?? row.paragraphRef ?? ''),
+    createdAt: String(row.created_at ?? row.createdAt ?? new Date().toISOString()),
+  };
+}
+
+function betaLinkIsUsable(link: BetaLink) {
+  return link.active && (!link.expiresAt || new Date(link.expiresAt).getTime() > Date.now());
+}
+
+export async function loadCloudBetaLinks(context: CloudStudioContext) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.from('studio_beta_links').select(BETA_LINK_SELECT).eq('book_id', context.bookId).eq('owner_id', context.ownerId).order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => mapBetaLinkRow(row as Record<string, unknown>));
+}
+
+export async function createCloudBetaLink(context: CloudStudioContext, input: BetaLinkInput) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.from('studio_beta_links').insert({
+    book_id: context.bookId, owner_id: context.ownerId, token: randomBetaToken(),
+    label: input.label.trim() || 'Beta reader link', chapter_scope: input.chapterScope,
+    chapter_ids: input.chapterScope === 'selected' ? input.chapterIds : [], active: true, expires_at: input.expiresAt || null,
+  }).select(BETA_LINK_SELECT).single();
+  if (error) throw error;
+  return mapBetaLinkRow(data as Record<string, unknown>);
+}
+
+export async function deactivateCloudBetaLink(context: CloudStudioContext, linkId: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase.from('studio_beta_links').update({ active: false }).eq('id', linkId).eq('book_id', context.bookId).eq('owner_id', context.ownerId);
+  if (error) throw error;
+}
+
+export async function deleteCloudBetaLink(context: CloudStudioContext, linkId: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase.from('studio_beta_links').delete().eq('id', linkId).eq('book_id', context.bookId).eq('owner_id', context.ownerId);
+  if (error) throw error;
+}
+
+export async function loadCloudBetaFeedback(context: CloudStudioContext) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.from('studio_beta_feedback').select(BETA_FEEDBACK_SELECT).eq('book_id', context.bookId).order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => mapBetaFeedbackRow(row as Record<string, unknown>));
+}
+
+export async function loadCloudBetaLinkByToken(token: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('studio_get_beta_reader_payload', { input_token: token });
+  if (error) throw error;
+  if (!data) return null;
+  const payload = data as { link?: Record<string, unknown> };
+  return payload.link ? mapBetaLinkRow(payload.link) : null;
+}
+
+export async function loadCloudBetaReaderContent(token: string): Promise<BetaReaderContent | null> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('studio_get_beta_reader_payload', { input_token: token });
+  if (error) throw error;
+  if (!data || typeof data !== 'object') return null;
+  const payload = data as { link?: Record<string, unknown>; book?: Record<string, unknown>; chapters?: unknown[] };
+  if (!payload.link || !payload.book) return null;
+  const link = mapBetaLinkRow(payload.link);
+  const sectionOrder: Record<BinderSection, number> = { 'front-matter': 0, body: 1, 'back-matter': 2 };
+  const chapters = await Promise.all((payload.chapters ?? []).map(async (row) => {
+    const record = row as Record<string, unknown>;
+    const rawContent = (record.content && typeof record.content === 'object' ? record.content : { type: 'doc', content: [] }) as JSONContent;
+    let content = rawContent;
+    try { content = await refreshStudioImageUrls(rawContent); } catch { /* Text remains available if private assets cannot be signed. */ }
+    return mapChapterRow(record, content);
+  }));
+  chapters.sort((a, b) => sectionOrder[a.section] - sectionOrder[b.section] || a.title.localeCompare(b.title));
+  return { link, title: String(payload.book.title ?? 'SomaFlix book'), author: String(payload.book.author ?? ''), language: String(payload.book.language ?? 'en'), chapters };
+}
+
+export async function createCloudBetaFeedback(input: BetaFeedbackInput) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase.rpc('studio_submit_beta_feedback', {
+    input_token: input.betaToken ?? input.betaLinkId,
+    input_chapter_id: input.chapterId,
+    input_reader_name: input.readerName,
+    input_rating: Math.max(1, Math.min(5, Math.round(input.rating))),
+    input_reaction: input.reaction,
+    input_note: input.note,
+    input_paragraph_ref: input.paragraphRef?.trim() || null,
+  });
+  if (error) throw error;
+}
+
+function readLocalBetaLinks() {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(STUDIO_BETA_LINKS_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.map((row) => mapBetaLinkRow(row as Record<string, unknown>)) : [];
+  } catch { return [] as BetaLink[]; }
+}
+
+function writeLocalBetaLinks(links: BetaLink[]) {
+  window.localStorage.setItem(STUDIO_BETA_LINKS_KEY, JSON.stringify(links));
+}
+
+function readLocalBetaFeedback() {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(STUDIO_BETA_FEEDBACK_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.map((row) => mapBetaFeedbackRow(row as Record<string, unknown>)) : [];
+  } catch { return [] as BetaFeedback[]; }
+}
+
+function writeLocalBetaFeedback(feedback: BetaFeedback[]) {
+  window.localStorage.setItem(STUDIO_BETA_FEEDBACK_KEY, JSON.stringify(feedback));
+}
+
+export function loadLocalBetaLinks(bookId = 'local-book') {
+  return readLocalBetaLinks().filter((link) => link.bookId === bookId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function createLocalBetaLink(ownerId: string, bookId: string, input: BetaLinkInput) {
+  const now = new Date().toISOString();
+  const link: BetaLink = { id: `local-beta-${Date.now()}`, bookId, ownerId, token: randomBetaToken(), label: input.label.trim() || 'Beta reader link', chapterScope: input.chapterScope, chapterIds: input.chapterScope === 'selected' ? input.chapterIds : [], active: true, expiresAt: input.expiresAt || null, createdAt: now };
+  writeLocalBetaLinks([...readLocalBetaLinks(), link]);
+  return link;
+}
+
+export function updateLocalBetaLink(linkId: string, update: Partial<Pick<BetaLink, 'active'>>) {
+  writeLocalBetaLinks(readLocalBetaLinks().map((link) => link.id === linkId ? { ...link, ...update } : link));
+}
+
+export function deleteLocalBetaLink(linkId: string) {
+  writeLocalBetaLinks(readLocalBetaLinks().filter((link) => link.id !== linkId));
+}
+
+export function loadLocalBetaLinkByToken(token: string) {
+  const link = readLocalBetaLinks().find((item) => item.token === token);
+  return link && betaLinkIsUsable(link) ? link : null;
+}
+
+export function loadLocalBetaFeedback(bookId = 'local-book') {
+  return readLocalBetaFeedback().filter((feedback) => feedback.bookId === bookId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function createLocalBetaFeedback(input: BetaFeedbackInput) {
+  const feedback: BetaFeedback = {
+    id: `local-feedback-${Date.now()}-${Math.random().toString(16).slice(2)}`, betaLinkId: input.betaLinkId, bookId: input.bookId, chapterId: input.chapterId,
+    readerName: input.readerName.trim() || 'Anonymous reader', rating: Math.max(1, Math.min(5, Math.round(input.rating))), reaction: input.reaction,
+    note: input.note.trim(), paragraphRef: input.paragraphRef?.trim() ?? '', createdAt: new Date().toISOString(),
+  };
+  writeLocalBetaFeedback([...readLocalBetaFeedback(), feedback]);
+  return feedback;
 }
 
 export async function loadCloudChapterSnapshots(context: CloudStudioContext, chapterId: string) {

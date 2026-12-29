@@ -9,6 +9,7 @@ export type ImageLayout = 'inline' | 'full-bleed' | 'separate-page' | 'wrap-left
 export type ImageEdition = 'both' | 'ebook' | 'print';
 export type ChapterStatus = 'draft' | 'under_review' | 'locked';
 export type CoverVariation = 'default' | 'minimal' | 'serif';
+export type BetaChapterScope = 'all' | 'selected';
 
 export interface PublishMetadata {
   subtitle: string;
@@ -24,6 +25,32 @@ export interface PublishMetadata {
   readerSlug: string;
   coverLabel?: string;
   coverUrl?: string;
+}
+
+export interface BetaLink {
+  id: string;
+  bookId: string;
+  ownerId: string;
+  token: string;
+  label: string;
+  chapterScope: BetaChapterScope;
+  chapterIds: string[];
+  active: boolean;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface BetaFeedback {
+  id: string;
+  betaLinkId: string;
+  bookId: string;
+  chapterId: string;
+  readerName: string;
+  rating: number;
+  reaction: string;
+  note: string;
+  paragraphRef: string;
+  createdAt: string;
 }
 
 export interface ImageFigureAttrs {

@@ -96,6 +96,125 @@ create table if not exists public.studio_story_notes (
 create index if not exists studio_story_notes_book_category_idx
   on public.studio_story_notes (book_id, category, updated_at desc);
 
+create table if not exists public.studio_beta_links (
+  id uuid primary key default gen_random_uuid(),
+  book_id uuid not null references public.studio_books(id) on delete cascade,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  token text not null unique,
+  label text not null default 'Beta reader link',
+  chapter_scope text not null default 'all' check (chapter_scope in ('all', 'selected')),
+  chapter_ids jsonb not null default '[]'::jsonb,
+  active boolean not null default true,
+  expires_at timestamptz,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists studio_beta_links_book_idx on public.studio_beta_links (book_id, created_at desc);
+create index if not exists studio_beta_links_token_idx on public.studio_beta_links (token);
+
+create table if not exists public.studio_beta_feedback (
+  id uuid primary key default gen_random_uuid(),
+  beta_link_id uuid not null references public.studio_beta_links(id) on delete cascade,
+  book_id uuid not null references public.studio_books(id) on delete cascade,
+  chapter_id uuid not null,
+  reader_name text not null default 'Anonymous reader',
+  rating integer not null check (rating between 1 and 5),
+  reaction text not null default '',
+  note text not null default '',
+  paragraph_ref text,
+  created_at timestamptz not null default timezone('utc', now()),
+  foreign key (chapter_id, book_id) references public.studio_chapters(id, book_id) on delete cascade
+);
+
+create index if not exists studio_beta_feedback_link_idx on public.studio_beta_feedback (beta_link_id, created_at desc);
+create index if not exists studio_beta_feedback_book_chapter_idx on public.studio_beta_feedback (book_id, chapter_id, created_at desc);
+
+-- Public beta reads use a token-bound RPC rather than anonymous table SELECT
+-- policies. This prevents capability-token enumeration and enforces selected
+-- chapter scopes inside the database.
+create or replace function public.studio_get_beta_reader_payload(input_token text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+select jsonb_build_object(
+  'link', jsonb_build_object(
+    'id', l.id,
+    'book_id', l.book_id,
+    'token', l.token,
+    'label', l.label,
+    'chapter_scope', l.chapter_scope,
+    'chapter_ids', l.chapter_ids,
+    'active', l.active,
+    'expires_at', l.expires_at,
+    'created_at', l.created_at
+  ),
+  'book', jsonb_build_object('id', b.id, 'title', b.title, 'author', b.author, 'language', b.language),
+  'chapters', coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', c.id, 'book_id', c.book_id, 'section', c.section, 'title', c.title,
+      'sort_order', c.sort_order, 'status', c.status, 'content', c.content,
+      'word_count', c.word_count, 'updated_at', c.updated_at
+    ) order by case c.section when 'front' then 0 when 'body' then 1 else 2 end, c.sort_order)
+    from public.studio_chapters c
+    where c.book_id = l.book_id
+      and (l.chapter_scope = 'all' or l.chapter_ids ? c.id::text)
+  ), '[]'::jsonb)
+)
+from public.studio_beta_links l
+join public.studio_books b on b.id = l.book_id
+where l.token = input_token
+  and l.active
+  and (l.expires_at is null or l.expires_at > timezone('utc', now()))
+limit 1;
+$$;
+
+revoke execute on function public.studio_get_beta_reader_payload(text) from public;
+grant execute on function public.studio_get_beta_reader_payload(text) to anon, authenticated;
+
+create or replace function public.studio_submit_beta_feedback(
+  input_token text,
+  input_chapter_id uuid,
+  input_reader_name text,
+  input_rating integer,
+  input_reaction text,
+  input_note text,
+  input_paragraph_ref text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  beta_link public.studio_beta_links%rowtype;
+  feedback_id uuid;
+begin
+  select * into beta_link
+  from public.studio_beta_links
+  where token = input_token
+    and active
+    and (expires_at is null or expires_at > timezone('utc', now()));
+  if not found then raise exception 'This beta link is inactive or expired.'; end if;
+  if input_rating < 1 or input_rating > 5 then raise exception 'Rating must be between 1 and 5.'; end if;
+  if not exists (select 1 from public.studio_chapters where id = input_chapter_id and book_id = beta_link.book_id) then
+    raise exception 'That chapter is not part of this book.';
+  end if;
+  if beta_link.chapter_scope = 'selected' and not (beta_link.chapter_ids ? input_chapter_id::text) then
+    raise exception 'That chapter is not included in this beta link.';
+  end if;
+  insert into public.studio_beta_feedback (beta_link_id, book_id, chapter_id, reader_name, rating, reaction, note, paragraph_ref)
+  values (beta_link.id, beta_link.book_id, input_chapter_id, coalesce(nullif(trim(input_reader_name), ''), 'Anonymous reader'), input_rating, coalesce(input_reaction, ''), coalesce(trim(input_note), ''), nullif(trim(input_paragraph_ref), ''))
+  returning id into feedback_id;
+  return feedback_id;
+end;
+$$;
+
+revoke execute on function public.studio_submit_beta_feedback(text, uuid, text, integer, text, text, text) from public;
+grant execute on function public.studio_submit_beta_feedback(text, uuid, text, integer, text, text, text) to anon, authenticated;
+
 create or replace function public.studio_set_updated_at()
 returns trigger
 language plpgsql
@@ -126,6 +245,8 @@ alter table public.studio_chapters enable row level security;
 alter table public.studio_comments enable row level security;
 alter table public.studio_chapter_snapshots enable row level security;
 alter table public.studio_story_notes enable row level security;
+alter table public.studio_beta_links enable row level security;
+alter table public.studio_beta_feedback enable row level security;
 
 drop policy if exists "Studio owners can read books" on public.studio_books;
 create policy "Studio owners can read books"
@@ -271,6 +392,32 @@ drop policy if exists "Studio owners can delete story notes" on public.studio_st
 create policy "Studio owners can delete story notes"
 on public.studio_story_notes for delete to authenticated
 using (owner_id = auth.uid());
+
+drop policy if exists "Studio owners can manage beta links" on public.studio_beta_links;
+create policy "Studio owners can manage beta links"
+on public.studio_beta_links for all to authenticated
+using (owner_id = auth.uid())
+with check (owner_id = auth.uid());
+
+drop policy if exists "Book owners can read beta feedback" on public.studio_beta_feedback;
+create policy "Book owners can read beta feedback"
+on public.studio_beta_feedback for select to authenticated
+using (exists (
+  select 1 from public.studio_books
+  where public.studio_books.id = studio_beta_feedback.book_id
+    and public.studio_books.owner_id = auth.uid()
+));
+
+drop policy if exists "Book owners can update beta feedback" on public.studio_beta_feedback;
+create policy "Book owners can update beta feedback"
+on public.studio_beta_feedback for update to authenticated
+using (exists (select 1 from public.studio_books where public.studio_books.id = studio_beta_feedback.book_id and public.studio_books.owner_id = auth.uid()))
+with check (exists (select 1 from public.studio_books where public.studio_books.id = studio_beta_feedback.book_id and public.studio_books.owner_id = auth.uid()));
+
+drop policy if exists "Book owners can delete beta feedback" on public.studio_beta_feedback;
+create policy "Book owners can delete beta feedback"
+on public.studio_beta_feedback for delete to authenticated
+using (exists (select 1 from public.studio_books where public.studio_books.id = studio_beta_feedback.book_id and public.studio_books.owner_id = auth.uid()));
 
 -- Private bucket. Store objects as <auth.uid()>/<uuid>-<filename>.
 insert into storage.buckets (id, name, public)
