@@ -525,3 +525,26 @@ button { color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+/* Two-tier formatting ribbon */
+.editor-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 7px; overflow: visible; }
+.editor-toolbar-primary, .editor-toolbar-secondary { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.toolbar-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; padding: 2px; border-right: 1px solid #392548; }
+.toolbar-group:last-child { border-right: 0; }
+.editor-toolbar .toolbar-group select { min-width: 68px; max-width: 126px; padding-inline: 7px; border: 1px solid #30203d; background-color: #171020; color: #e4d7ed; }
+.editor-toolbar .toolbar-block-group select:first-child { min-width: 90px; }
+.editor-toolbar .toolbar-block-group select:nth-child(2) { min-width: 76px; max-width: 96px; }
+.editor-toolbar .toolbar-block-group select:nth-child(3) { min-width: 58px; max-width: 66px; }
+.editor-toolbar .toolbar-more-toggle { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding-inline: 9px; border: 1px solid #71419a; background: #281739; color: #e5c5fa; }
+.editor-toolbar .toolbar-more-toggle:hover, .editor-toolbar .toolbar-more-toggle[aria-expanded='true'] { background: #3a2050; color: #fff; }
+.editor-toolbar-secondary { padding-top: 7px; border-top: 1px solid #392548; }
+.editor-toolbar-secondary .toolbar-group { padding-inline: 4px; }
+.editor-toolbar .image-insert-button, .editor-toolbar .image-gallery-button, .editor-toolbar .suggesting-active { min-height: 30px; padding-inline: 8px; }
+.editor-page mark { border-radius: 2px; color: inherit; }
+.editor-page .somaflix-outlined { paint-order: stroke fill; }
+@media (max-width: 680px) {
+  .editor-toolbar { overflow: visible; }
+  .editor-toolbar-primary, .editor-toolbar-secondary { align-items: flex-start; }
+  .toolbar-group { max-width: 100%; }
+  .editor-toolbar .toolbar-group select { max-width: min(126px, 38vw); }
+  .editor-toolbar .suggesting-active { margin-left: 0; }
+}

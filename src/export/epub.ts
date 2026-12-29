@@ -22,6 +22,8 @@ const EPUB_CSS = `
 body { color: #1b1720; font-family: Georgia, serif; line-height: 1.65; margin: 8%; overflow-wrap: break-word; word-break: normal; white-space: normal; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.2; }
 blockquote { border-left: 3px solid #8d3de2; color: #58465f; margin: 1.5em 0; padding-left: 1em; }
+mark { color: inherit; }
+.somaflix-outlined { paint-order: stroke fill; }
 figure.image-figure { margin: 1.8em 0; }
 figure.align-left { text-align: left; }
 figure.align-center { text-align: center; }

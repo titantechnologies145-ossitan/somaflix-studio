@@ -21,6 +21,8 @@ body { font-size: 11.5pt; }
 h1, h2, h3, h4, h5, h6 { break-after: avoid; line-height: 1.2; }
 p, blockquote, ul, ol { orphans: 3; widows: 3; }
 blockquote { margin: 16pt 0; padding: 2pt 0 2pt 14pt; border-left: 3px solid #7f3bc2; color: #58465f; font-style: italic; }
+mark { color: inherit; }
+.somaflix-outlined { paint-order: stroke fill; }
 ul, ol { padding-left: 24pt; }
 figure.image-figure { margin: 20pt 0; break-inside: avoid; page-break-inside: avoid; }
 figure.align-left { text-align: left; } figure.align-center { text-align: center; } figure.align-right { text-align: right; }

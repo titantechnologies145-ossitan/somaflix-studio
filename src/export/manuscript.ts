@@ -101,13 +101,56 @@ export async function loadImageAssets(chapters: Chapter[], edition: ManuscriptEd
   return assets;
 }
 
+function safeFormatColor(value: unknown) {
+  return typeof value === 'string' && /^#[\da-f]{3}(?:[\da-f]{3})?$/i.test(value) ? value.toLowerCase() : null;
+}
+
+function safeFontFamily(value: unknown) {
+  const allowed = new Set(['Arial', 'Courier New', 'Georgia', 'Inter', 'Playfair Display', 'Times New Roman', 'Verdana']);
+  if (typeof value !== 'string') return null;
+  const normalized = value.replace(/^['"]|['"]$/g, '').trim();
+  return allowed.has(normalized) ? normalized : null;
+}
+
+function safeFontSize(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const match = value.trim().match(/^(\d{1,2})(px|pt)$/i);
+  const size = match ? Number(match[1]) : 0;
+  return match && size >= 8 && size <= 72 ? `${size}${match[2].toLowerCase()}` : null;
+}
+
 function renderMarks(value: string, marks: JSONContent['marks']) {
   return (marks ?? []).reduce((html, mark) => {
     switch (mark.type) {
       case 'bold': return `<strong>${html}</strong>`;
       case 'italic': return `<em>${html}</em>`;
+      case 'underline': return `<u>${html}</u>`;
       case 'strike': return `<del>${html}</del>`;
+      case 'superscript': return `<sup>${html}</sup>`;
+      case 'subscript': return `<sub>${html}</sub>`;
       case 'code': return `<code>${html}</code>`;
+      case 'highlight': {
+        const color = safeFormatColor(mark.attrs?.color) ?? '#f3d36b';
+        return `<mark style="background-color: ${color}">${html}</mark>`;
+      }
+      case 'outlinedText': {
+        const color = safeFormatColor(mark.attrs?.color) ?? '#8a45c4';
+        return `<span class="somaflix-outlined" style="-webkit-text-stroke: 1px ${color}; paint-order: stroke fill">${html}</span>`;
+      }
+      case 'textStyle': {
+        const attrs = mark.attrs ?? {};
+        const family = safeFontFamily(attrs.fontFamily);
+        const size = safeFontSize(attrs.fontSize);
+        const color = safeFormatColor(attrs.color);
+        const background = safeFormatColor(attrs.backgroundColor);
+        const styles = [
+          family ? `font-family: '${family}'` : null,
+          size ? `font-size: ${size}` : null,
+          color ? `color: ${color}` : null,
+          background ? `background-color: ${background}` : null,
+        ].filter(Boolean).join('; ');
+        return styles ? `<span style="${escapeXml(styles)}">${html}</span>` : html;
+      }
       case 'link': {
         const href = typeof mark.attrs?.href === 'string' && /^(https?:|mailto:)/i.test(mark.attrs.href) ? mark.attrs.href : '#';
         return `<a href="${escapeXml(href)}">${html}</a>`;
@@ -117,6 +160,24 @@ function renderMarks(value: string, marks: JSONContent['marks']) {
   }, value);
 }
 
+function renderBlockAttrs(attrs: Record<string, unknown> | null | undefined) {
+  if (!attrs) return '';
+  const styles: string[] = [];
+  const alignment = attrs.textAlign;
+  if (alignment === 'left' || alignment === 'center' || alignment === 'right' || alignment === 'justify') styles.push(`text-align: ${alignment}`);
+  const lineHeight = attrs.lineHeight;
+  if (lineHeight === '1' || lineHeight === '1.15' || lineHeight === '1.5' || lineHeight === '2') styles.push(`line-height: ${lineHeight}`);
+  const spacing = attrs.paragraphSpacing === null || attrs.paragraphSpacing === undefined ? NaN : Number(attrs.paragraphSpacing);
+  if (Number.isInteger(spacing) && spacing >= 0 && spacing <= 48) styles.push(`margin-block-end: ${spacing}px`);
+  const shading = safeFormatColor(attrs.shading);
+  if (shading) styles.push(`background-color: ${shading}`);
+  if (attrs.borderStyle === 'bottom') styles.push('border-bottom: 1px solid #9b63c8', 'padding-bottom: .25em');
+  if (attrs.borderStyle === 'box') styles.push('border: 1px solid #9b63c8', 'border-radius: .25em', 'padding: .25em .4em');
+  const indent = Number(attrs.indentLevel);
+  if (Number.isInteger(indent) && indent > 0 && indent <= 8) styles.push(`margin-inline-start: ${indent * 1.5}em`);
+  const direction = attrs.textDirection === 'rtl' || attrs.textDirection === 'ltr' ? attrs.textDirection : null;
+  return `${styles.length ? ` style="${escapeXml(styles.join('; '))}"` : ''}${direction ? ` dir="${direction}"` : ''}`;
+}
 export function plainText(node: JSONContent): string {
   if (node.type === 'text') return node.text ?? '';
   if (node.type === 'hardBreak') return '\n';
@@ -155,10 +216,10 @@ function renderImageFigure(node: JSONContent, options: ManuscriptRenderOptions) 
 export function renderNode(node: JSONContent, options: ManuscriptRenderOptions = {}): string {
   switch (node.type) {
     case 'doc': return renderChildren(node.content ?? [], options);
-    case 'paragraph': return `<p>${renderChildren(node.content ?? [], options)}</p>`;
+    case 'paragraph': return `<p${renderBlockAttrs(node.attrs)}>${renderChildren(node.content ?? [], options)}</p>`;
     case 'heading': {
       const level = Math.min(6, Math.max(1, Number(node.attrs?.level) || 1));
-      return `<h${level}>${renderChildren(node.content ?? [], options)}</h${level}>`;
+      return `<h${level}${renderBlockAttrs(node.attrs)}>${renderChildren(node.content ?? [], options)}</h${level}>`;
     }
     case 'blockquote': return `<blockquote>${renderChildren(node.content ?? [], options)}</blockquote>`;
     case 'bulletList': return `<ul>${renderChildren(node.content ?? [], options)}</ul>`;

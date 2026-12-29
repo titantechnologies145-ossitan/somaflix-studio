@@ -1,4 +1,4 @@
-const SAFE_INLINE_TAGS = new Set(['a', 'b', 'code', 'del', 'em', 'i', 's', 'strong', 'u']);
+const SAFE_INLINE_TAGS = new Set(['a', 'b', 'code', 'del', 'em', 'i', 'mark', 's', 'strong', 'sub', 'sup', 'u']);
 const SAFE_BLOCK_TAGS = new Set(['blockquote', 'br', 'code', 'h1', 'h2', 'h3', 'hr', 'li', 'ol', 'p', 'pre', 'ul']);
 const DROPPED_TAGS = new Set(['canvas', 'iframe', 'img', 'link', 'meta', 'object', 'script', 'style', 'svg', 'video']);
 

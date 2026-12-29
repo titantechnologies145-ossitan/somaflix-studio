@@ -1,5 +1,6 @@
 import {
   AlignmentType,
+  BorderStyle,
   Document,
   HeadingLevel,
   ImageRun,
@@ -7,6 +8,7 @@ import {
   Packer,
   Paragraph,
   TextRun,
+  UnderlineType,
 } from 'docx';
 import type { JSONContent } from '@tiptap/core';
 import type { Chapter } from '../types/studio';
@@ -36,17 +38,38 @@ function imageType(mediaType: string): DocxImageType | null {
   return null;
 }
 
+function safeDocxColor(value: unknown) {
+  return typeof value === 'string' && /^#[\da-f]{3}(?:[\da-f]{3})?$/i.test(value) ? value.slice(1).toUpperCase() : null;
+}
+
+function safeDocxFont(value: unknown) {
+  const allowed = new Set(['Arial', 'Courier New', 'Georgia', 'Inter', 'Playfair Display', 'Times New Roman', 'Verdana']);
+  return typeof value === 'string' && allowed.has(value) ? value : null;
+}
+
 function textRuns(nodes: JSONContent[]): TextRun[] {
   const runs: TextRun[] = [];
   nodes.forEach((node) => {
     if (node.type === 'text') {
       const marks = node.marks ?? [];
+      const textStyle = marks.find((mark) => mark.type === 'textStyle')?.attrs ?? {};
+      const highlight = marks.find((mark) => mark.type === 'highlight')?.attrs?.color;
+      const outlined = marks.some((mark) => mark.type === 'outlinedText');
+      const fontSize = typeof textStyle.fontSize === 'string' ? textStyle.fontSize.match(/^(\d{1,2})(px|pt)$/i) : null;
+      const size = fontSize ? Math.round(Number(fontSize[1]) * (fontSize[2].toLowerCase() === 'px' ? 1.5 : 2)) : undefined;
+      const background = safeDocxColor(textStyle.backgroundColor) ?? safeDocxColor(highlight);
       runs.push(new TextRun({
         text: node.text ?? '',
-        bold: marks.some((mark) => mark.type === 'bold'),
+        bold: marks.some((mark) => mark.type === 'bold') || outlined,
         italics: marks.some((mark) => mark.type === 'italic'),
         strike: marks.some((mark) => mark.type === 'strike'),
-        font: marks.some((mark) => mark.type === 'code') ? 'Consolas' : undefined,
+        underline: marks.some((mark) => mark.type === 'underline') ? { type: UnderlineType.SINGLE } : undefined,
+        superScript: marks.some((mark) => mark.type === 'superscript'),
+        subScript: marks.some((mark) => mark.type === 'subscript'),
+        font: marks.some((mark) => mark.type === 'code') ? 'Consolas' : safeDocxFont(textStyle.fontFamily) ?? undefined,
+        size: size && size >= 12 && size <= 108 ? size : undefined,
+        color: safeDocxColor(textStyle.color) ?? undefined,
+        shading: background ? { fill: background } : undefined,
       }));
     } else if (node.type === 'hardBreak') {
       runs.push(new TextRun({ break: 1 }));
@@ -57,6 +80,40 @@ function textRuns(nodes: JSONContent[]): TextRun[] {
   return runs;
 }
 
+function paragraphFormat(attrs: JSONContent['attrs'] = {}) {
+  const alignment = attrs?.textAlign === 'center'
+    ? AlignmentType.CENTER
+    : attrs?.textAlign === 'right'
+      ? AlignmentType.RIGHT
+      : attrs?.textAlign === 'justify'
+        ? AlignmentType.JUSTIFIED
+        : attrs?.textAlign === 'left' ? AlignmentType.LEFT : undefined;
+  const lineHeight = typeof attrs?.lineHeight === 'string' ? Number(attrs.lineHeight) : NaN;
+  const paragraphSpacing = attrs?.paragraphSpacing === null || attrs?.paragraphSpacing === undefined ? NaN : Number(attrs.paragraphSpacing);
+  const indentLevel = Number(attrs?.indentLevel);
+  const shading = safeDocxColor(attrs?.shading);
+  const border = attrs?.borderStyle === 'bottom'
+    ? { bottom: { style: BorderStyle.SINGLE, size: 4, color: '9B63C8', space: 3 } }
+    : attrs?.borderStyle === 'box'
+      ? {
+          top: { style: BorderStyle.SINGLE, size: 4, color: '9B63C8', space: 3 },
+          bottom: { style: BorderStyle.SINGLE, size: 4, color: '9B63C8', space: 3 },
+          left: { style: BorderStyle.SINGLE, size: 4, color: '9B63C8', space: 3 },
+          right: { style: BorderStyle.SINGLE, size: 4, color: '9B63C8', space: 3 },
+        }
+      : undefined;
+  return {
+    alignment,
+    bidirectional: attrs?.textDirection === 'rtl' ? true : undefined,
+    spacing: {
+      ...(Number.isInteger(paragraphSpacing) && paragraphSpacing >= 0 && paragraphSpacing <= 48 ? { after: paragraphSpacing * 15 } : {}),
+      ...(lineHeight >= 1 && lineHeight <= 2 ? { line: Math.round(lineHeight * 240) } : {}),
+    },
+    indent: Number.isInteger(indentLevel) && indentLevel > 0 && indentLevel <= 8 ? { left: indentLevel * 360 } : undefined,
+    shading: shading ? { fill: shading } : undefined,
+    border,
+  };
+}
 function headingLevel(level: number) {
   if (level <= 1) return HeadingLevel.HEADING_1;
   if (level === 2) return HeadingLevel.HEADING_2;
@@ -66,11 +123,12 @@ function headingLevel(level: number) {
   return HeadingLevel.HEADING_6;
 }
 
-function contentParagraph(content: JSONContent[], options: { quote?: boolean; bullet?: number; ordered?: number } = {}) {
+function contentParagraph(content: JSONContent[], options: { quote?: boolean; bullet?: number; ordered?: number; attrs?: JSONContent['attrs'] } = {}) {
   return new Paragraph({
+    ...paragraphFormat(options.attrs),
     children: textRuns(content),
     style: options.quote ? 'Quote' : undefined,
-    indent: options.quote ? { left: 720 } : undefined,
+    indent: options.quote ? { left: 720 } : paragraphFormat(options.attrs).indent,
     bullet: options.ordered === undefined && options.bullet !== undefined ? { level: options.bullet } : undefined,
     numbering: options.ordered === undefined ? undefined : { reference: 'studio-ordered', level: options.ordered },
   });
@@ -94,7 +152,7 @@ async function listParagraphs(node: JSONContent, ordered: boolean, level: number
   for (const item of node.content ?? []) {
     if (item.type !== 'listItem') continue;
     for (const block of item.content ?? []) {
-      if (block.type === 'paragraph') paragraphs.push(contentParagraph(block.content ?? [], ordered ? { ordered: level } : { bullet: level }));
+      if (block.type === 'paragraph') paragraphs.push(contentParagraph(block.content ?? [], { ...(ordered ? { ordered: level } : { bullet: level }), attrs: block.attrs }));
       else if (block.type === 'bulletList') paragraphs.push(...await listParagraphs(block, false, level + 1, assets));
       else if (block.type === 'orderedList') paragraphs.push(...await listParagraphs(block, true, level + 1, assets));
       else paragraphs.push(...await blockParagraphs(block, assets));
@@ -131,11 +189,11 @@ async function imageParagraphs(node: JSONContent, assets: Map<string, ImageAsset
 
 async function blockParagraphs(node: JSONContent, assets: Map<string, ImageAsset>): Promise<Paragraph[]> {
   switch (node.type) {
-    case 'paragraph': return [contentParagraph(node.content ?? [])];
-    case 'heading': return [new Paragraph({ children: textRuns(node.content ?? []), heading: headingLevel(Number(node.attrs?.level) || 1) })];
+    case 'paragraph': return [contentParagraph(node.content ?? [], { attrs: node.attrs })];
+    case 'heading': return [new Paragraph({ ...paragraphFormat(node.attrs), children: textRuns(node.content ?? []), heading: headingLevel(Number(node.attrs?.level) || 1) })];
     case 'blockquote': {
       const paragraphs: Paragraph[] = [];
-      for (const child of node.content ?? []) paragraphs.push(...(child.type === 'paragraph' ? [contentParagraph(child.content ?? [], { quote: true })] : await blockParagraphs(child, assets)));
+      for (const child of node.content ?? []) paragraphs.push(...(child.type === 'paragraph' ? [contentParagraph(child.content ?? [], { quote: true, attrs: child.attrs })] : await blockParagraphs(child, assets)));
       return paragraphs;
     }
     case 'bulletList': return listParagraphs(node, false, 0, assets);
