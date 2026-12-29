@@ -97,7 +97,10 @@ export function BetaReaderView({ token }: { token: string }) {
             <div className="beta-reader-stars" role="group" aria-label="Rate this chapter">{[1, 2, 3, 4, 5].map((value) => <button className={value <= (ratings[chapter.id] ?? 0) ? 'active' : ''} key={value} onClick={() => setRatings((current) => ({ ...current, [chapter.id]: value }))} type="button" aria-label={`${value} star${value === 1 ? '' : 's'}`}>★</button>)}</div>
             <div className="beta-reader-reactions" role="group" aria-label="Choose a reaction">{REACTIONS.map((reaction) => <button className={reactions[chapter.id] === reaction ? 'active' : ''} key={reaction} onClick={() => setReactions((current) => ({ ...current, [chapter.id]: reaction }))} type="button">{reaction}</button>)}</div>
             <input className="beta-reader-name" value={readerName} onChange={(event) => setReaderName(event.currentTarget.value)} placeholder="Your name (optional)" aria-label="Your name" />
-            <textarea value={notes[chapter.id] ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [chapter.id]: event.currentTarget.value }))} placeholder="A short note for the author (optional)" rows={3} aria-label="Feedback note" />
+            <textarea value={notes[chapter.id] ?? ''} onChange={(event) => {
+              const note = event.currentTarget.value;
+              setNotes((current) => ({ ...current, [chapter.id]: note }));
+            }} placeholder="A short note for the author (optional)" rows={3} aria-label="Feedback note" />
             <button className="beta-reader-submit" disabled={!ratings[chapter.id] || busyChapter === chapter.id || submitted[chapter.id]} onClick={() => void submit(chapter)} type="button">{busyChapter === chapter.id ? 'Sending…' : submitted[chapter.id] ? 'Feedback sent' : 'Send feedback'}</button>
           </section>
         </article>)}
