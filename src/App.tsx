@@ -31,6 +31,8 @@ import {
 } from './lib/studioPersistence';
 import { supabase } from './lib/supabase';
 import { createEpub, downloadEpub } from './export/epub';
+import { createDocx, downloadDocx } from './export/docx';
+import { printBook } from './export/pdf';
 
 const BOOK_TITLE = 'The Art of Beginning';
 const BOOK_AUTHOR = 'SomaFlix author';
@@ -374,9 +376,34 @@ export default function App() {
     }
   };
 
+  const exportDocxBook = async () => {
+    setExportError(null);
+    setIsExporting(true);
+    try {
+      const docx = await createDocx({ title: bookTitle, author: BOOK_AUTHOR, chapters });
+      downloadDocx(docx, bookTitle);
+    } catch {
+      setExportError('Could not create the DOCX. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const printPdfBook = async () => {
+    setExportError(null);
+    setIsExporting(true);
+    try {
+      printBook({ title: bookTitle, author: BOOK_AUTHOR, language: 'en', chapters });
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Could not open print preview.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div className="studio-app">
-      <TopBar bookTitle={bookTitle} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} isExporting={isExporting} exportError={exportError} onExport={exportBook} storageMode={cloudMode ? 'cloud' : 'local'} />
+      <TopBar bookTitle={bookTitle} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} isExporting={isExporting} exportError={exportError} onExportEpub={exportBook} onExportDocx={exportDocxBook} onPrintPdf={printPdfBook} storageMode={cloudMode ? 'cloud' : 'local'} />
       {cloudError && <div className="studio-cloud-alert" role="status">Cloud sync issue: {cloudError}</div>}
       <div className={`studio-workspace ${rightCollapsed ? 'right-collapsed' : ''}`}>
         <ChapterBinder chapters={chapters} activeChapterId={activeChapter.id} onSelect={(chapter) => setActiveChapterId(chapter.id)} onReorder={reorderChapter} />

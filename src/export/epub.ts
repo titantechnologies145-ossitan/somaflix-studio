@@ -1,12 +1,15 @@
 import { strToU8, zipSync, type Zippable } from 'fflate';
-import type { JSONContent } from '@tiptap/core';
-import type { Chapter, ImageFigureAttrs } from '../types/studio';
-
-interface ImageAsset {
-  href: string;
-  mediaType: string;
-  data: Uint8Array;
-}
+import type { Chapter } from '../types/studio';
+import {
+  escapeXml,
+  hasLeadingChapterHeading,
+  loadImageAssets,
+  orderedChapters,
+  renderNode,
+  safeFilename,
+  safeLanguage,
+  type ImageAsset,
+} from './manuscript';
 
 export interface EpubExportOptions {
   title: string;
@@ -35,161 +38,9 @@ const CONTAINER_XML = `<?xml version="1.0" encoding="UTF-8"?>
   <rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles>
 </container>`;
 
-function escapeXml(value: string) {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
-function safeLanguage(language: string) {
-  return /^[a-z]{2,8}(?:-[A-Z][a-z]{1,7})?$/.test(language) ? language : 'en';
-}
-
-function safeMediaType(value: string | null | undefined, source: string) {
-  const fromResponse = value?.toLowerCase().split(';')[0].trim() ?? '';
-  if (fromResponse.startsWith('image/')) return fromResponse;
-  const extension = source.split('?')[0].split('.').pop()?.toLowerCase();
-  if (extension === 'jpg' || extension === 'jpeg') return 'image/jpeg';
-  if (extension === 'gif') return 'image/gif';
-  if (extension === 'webp') return 'image/webp';
-  return 'image/png';
-}
-
-function extensionForMediaType(mediaType: string) {
-  if (mediaType === 'image/jpeg') return 'jpg';
-  if (mediaType === 'image/gif') return 'gif';
-  if (mediaType === 'image/webp') return 'webp';
-  if (mediaType === 'image/svg+xml') return 'svg';
-  return 'png';
-}
-
-function collectImageSources(node: JSONContent, sources: Set<string>) {
-  if (node.type === 'imageFigure' && typeof node.attrs?.src === 'string' && node.attrs.src) {
-    sources.add(node.attrs.src);
-  }
-  node.content?.forEach((child) => collectImageSources(child, sources));
-}
-
-async function loadImageAssets(chapters: Chapter[]) {
-  const sources = new Set<string>();
-  chapters.forEach((chapter) => collectImageSources(chapter.content, sources));
-
-  const assets = new Map<string, ImageAsset>();
-  let imageIndex = 0;
-  for (const source of sources) {
-    try {
-      const response = await fetch(source);
-      if (!response.ok) continue;
-      const mediaType = safeMediaType(response.headers.get('content-type'), source);
-      const data = new Uint8Array(await response.arrayBuffer());
-      const extension = extensionForMediaType(mediaType);
-      assets.set(source, {
-        href: `images/image-${imageIndex}.${extension}`,
-        mediaType,
-        data,
-      });
-      imageIndex += 1;
-    } catch {
-      // A temporary object URL may have expired after a refresh. The EPUB remains valid;
-      // the figure's alt text and caption are retained without an unavailable asset.
-    }
-  }
-  return assets;
-}
-
-function renderMarks(value: string, marks: JSONContent['marks']) {
-  return (marks ?? []).reduce((html, mark) => {
-    switch (mark.type) {
-      case 'bold': return `<strong>${html}</strong>`;
-      case 'italic': return `<em>${html}</em>`;
-      case 'strike': return `<del>${html}</del>`;
-      case 'code': return `<code>${html}</code>`;
-      case 'link': {
-        const href = typeof mark.attrs?.href === 'string' && /^(https?:|mailto:)/i.test(mark.attrs.href)
-          ? mark.attrs.href
-          : '#';
-        return `<a href="${escapeXml(href)}">${html}</a>`;
-      }
-      default: return html;
-    }
-  }, value);
-}
-
-function renderInline(node: JSONContent, assets: Map<string, ImageAsset>): string {
-  if (node.type === 'text') return renderMarks(escapeXml(node.text ?? ''), node.marks);
-  if (node.type === 'hardBreak') return '<br />';
-  return renderChildren(node.content ?? [], assets);
-}
-
-function imageFigureClass(attrs: ImageFigureAttrs) {
-  const alignment = ['left', 'center', 'right'].includes(attrs.alignment) ? attrs.alignment : 'center';
-  const width = ['50%', '75%', '100%'].includes(attrs.width) ? attrs.width.replace('%', '') : '100';
-  return `image-figure align-${alignment} width-${width}`;
-}
-
-function renderImageFigure(node: JSONContent, assets: Map<string, ImageAsset>) {
-  const attrs = (node.attrs ?? {}) as Partial<ImageFigureAttrs>;
-  const imageAttrs: ImageFigureAttrs = {
-    src: typeof attrs.src === 'string' ? attrs.src : '',
-    alt: typeof attrs.alt === 'string' ? attrs.alt : '',
-    caption: typeof attrs.caption === 'string' ? attrs.caption : '',
-    alignment: attrs.alignment === 'left' || attrs.alignment === 'right' ? attrs.alignment : 'center',
-    width: attrs.width === '50%' || attrs.width === '75%' ? attrs.width : '100%',
-  };
-  const asset = assets.get(imageAttrs.src);
-  const image = asset
-    ? `<img src="../${asset.href}" alt="${escapeXml(imageAttrs.alt)}" />`
-    : `<p class="image-unavailable">[Image: ${escapeXml(imageAttrs.alt || 'Unavailable image')}]</p>`;
-  const caption = imageAttrs.caption ? `<figcaption>${escapeXml(imageAttrs.caption)}</figcaption>` : '';
-  return `<figure class="${imageFigureClass(imageAttrs)}">${image}${caption}</figure>`;
-}
-
-function renderNode(node: JSONContent, assets: Map<string, ImageAsset>): string {
-  switch (node.type) {
-    case 'doc': return renderChildren(node.content ?? [], assets);
-    case 'paragraph': return `<p>${renderChildren(node.content ?? [], assets)}</p>`;
-    case 'heading': {
-      const level = Math.min(6, Math.max(1, Number(node.attrs?.level) || 1));
-      return `<h${level}>${renderChildren(node.content ?? [], assets)}</h${level}>`;
-    }
-    case 'blockquote': return `<blockquote>${renderChildren(node.content ?? [], assets)}</blockquote>`;
-    case 'bulletList': return `<ul>${renderChildren(node.content ?? [], assets)}</ul>`;
-    case 'orderedList': return `<ol>${renderChildren(node.content ?? [], assets)}</ol>`;
-    case 'listItem': return `<li>${renderChildren(node.content ?? [], assets)}</li>`;
-    case 'horizontalRule': return '<hr />';
-    case 'imageFigure': return renderImageFigure(node, assets);
-    case 'text': return renderInline(node, assets);
-    case 'hardBreak': return '<br />';
-    default: return renderChildren(node.content ?? [], assets);
-  }
-}
-
-function renderChildren(nodes: JSONContent[], assets: Map<string, ImageAsset>) {
-  return nodes.map((node) => renderNode(node, assets)).join('');
-}
-
-function plainText(node: JSONContent): string {
-  if (node.type === 'text') return node.text ?? '';
-  if (node.type === 'hardBreak') return '\n';
-  return (node.content ?? []).map(plainText).join('');
-}
-
-function hasLeadingChapterHeading(document: JSONContent, title: string) {
-  const leadingNodes = document.type === 'doc' ? (document.content ?? []).slice(0, 4) : [];
-  const normalizedTitle = title.trim().toLocaleLowerCase();
-  return leadingNodes.some((node) => (
-    node.type === 'heading' && plainText(node).trim().toLocaleLowerCase() === normalizedTitle
-  ));
-}
-
 function chapterXhtml(chapter: Chapter, assets: Map<string, ImageAsset>, language: string) {
-  const body = renderNode(chapter.content, assets);
-  const chapterHeading = hasLeadingChapterHeading(chapter.content, chapter.title)
-    ? ''
-    : `<h1>${escapeXml(chapter.title)}</h1>`;
+  const body = renderNode(chapter.content, { assets, imagePrefix: '../' });
+  const chapterHeading = hasLeadingChapterHeading(chapter.content, chapter.title) ? '' : `<h1>${escapeXml(chapter.title)}</h1>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${escapeXml(language)}" lang="${escapeXml(language)}">
@@ -237,32 +88,28 @@ function uniqueBookId() {
 
 export async function createEpub(options: EpubExportOptions) {
   const language = safeLanguage(options.language ?? 'en');
-  const assets = await loadImageAssets(options.chapters);
+  const chapters = orderedChapters(options.chapters);
+  const assets = await loadImageAssets(chapters);
   const files: Zippable = {
     mimetype: [strToU8('application/epub+zip'), { level: 0 }],
     'META-INF/container.xml': strToU8(CONTAINER_XML),
-    'OEBPS/package.opf': strToU8(packageOpf(options.title, options.author, language, uniqueBookId(), options.chapters, assets)),
-    'OEBPS/nav.xhtml': strToU8(navigationXhtml(options.chapters, language)),
+    'OEBPS/package.opf': strToU8(packageOpf(options.title, options.author, language, uniqueBookId(), chapters, assets)),
+    'OEBPS/nav.xhtml': strToU8(navigationXhtml(chapters, language)),
     'OEBPS/styles.css': strToU8(EPUB_CSS),
   };
-
-  options.chapters.forEach((chapter, index) => {
+  chapters.forEach((chapter, index) => {
     files[`OEBPS/text/chapter-${index + 1}.xhtml`] = strToU8(chapterXhtml(chapter, assets, language));
   });
-  assets.forEach((asset) => {
-    files[`OEBPS/${asset.href}`] = asset.data;
-  });
-
+  assets.forEach((asset) => { files[`OEBPS/${asset.href}`] = asset.data; });
   return zipSync(files);
 }
 
 export function downloadEpub(bytes: Uint8Array, title: string) {
-  const filename = `${title.trim().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'somaflix-book'}.epub`;
   const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/epub+zip' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename;
+  link.download = safeFilename(title, 'epub');
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { StudioMode } from '../types/studio';
 import type { SaveStatus } from '../lib/studioPersistence';
 
@@ -10,11 +11,14 @@ interface TopBarProps {
   saveStatus: SaveStatus;
   isExporting: boolean;
   exportError: string | null;
-  onExport: () => void;
+  onExportEpub: () => void;
+  onExportDocx: () => void;
+  onPrintPdf: () => void;
   storageMode: 'local' | 'cloud';
 }
 
-export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange, saveStatus, isExporting, exportError, onExport, storageMode }: TopBarProps) {
+export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange, saveStatus, isExporting, exportError, onExportEpub, onExportDocx, onPrintPdf, storageMode }: TopBarProps) {
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const statusLabel = storageMode === 'cloud'
     ? saveStatus === 'saving' ? 'Saving...' : saveStatus === 'error' ? 'Could not save to cloud' : 'Saved to cloud'
     : saveStatus === 'saving' ? 'Saving...' : saveStatus === 'error' ? 'Could not save locally' : 'Saved locally';
@@ -38,7 +42,16 @@ export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange,
         <button className={mode === 'editor' ? 'active' : ''} onClick={() => onModeChange('editor')} type="button">Editor</button>
         <button className={mode === 'preview' ? 'active' : ''} onClick={() => onModeChange('preview')} type="button">Preview</button>
       </div>
-      <button className="studio-export-button" disabled={isExporting} onClick={onExport} type="button">{isExporting ? 'Building EPUB…' : 'Export EPUB 3'}</button>
+      <div className="studio-export-menu">
+        <button className="studio-export-button" disabled={isExporting} onClick={() => setExportMenuOpen((open) => !open)} type="button" aria-expanded={exportMenuOpen} aria-haspopup="menu">{isExporting ? 'Exporting…' : 'Export'} <span aria-hidden="true">⌄</span></button>
+        {exportMenuOpen && !isExporting && (
+          <div className="studio-export-dropdown" role="menu">
+            <button onClick={() => { setExportMenuOpen(false); onExportEpub(); }} type="button" role="menuitem">Export EPUB 3 <small>Reflowable e-book</small></button>
+            <button onClick={() => { setExportMenuOpen(false); onExportDocx(); }} type="button" role="menuitem">Export DOCX <small>Editable manuscript</small></button>
+            <button onClick={() => { setExportMenuOpen(false); onPrintPdf(); }} type="button" role="menuitem">Print / Save PDF <small>Open print preview</small></button>
+          </div>
+        )}
+      </div>
       {exportError && <span className="studio-export-error" role="alert">{exportError}</span>}
       <button className="studio-avatar" type="button" aria-label="Open account menu">A</button>
     </header>

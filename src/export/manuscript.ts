@@ -1,0 +1,168 @@
+import type { JSONContent } from '@tiptap/core';
+import type { Chapter, ImageFigureAttrs } from '../types/studio';
+
+export interface ImageAsset {
+  href: string;
+  mediaType: string;
+  data: Uint8Array;
+}
+
+export interface ManuscriptRenderOptions {
+  assets?: Map<string, ImageAsset>;
+  imagePrefix?: string;
+}
+
+export function escapeXml(value: string) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function safeLanguage(language: string) {
+  return /^[a-z]{2,8}(?:-[A-Z][a-z]{1,7})?$/.test(language) ? language : 'en';
+}
+
+export function safeMediaType(value: string | null | undefined, source: string) {
+  const fromResponse = value?.toLowerCase().split(';')[0].trim() ?? '';
+  if (fromResponse.startsWith('image/')) return fromResponse;
+  const extension = source.split('?')[0].split('.').pop()?.toLowerCase();
+  if (extension === 'jpg' || extension === 'jpeg') return 'image/jpeg';
+  if (extension === 'gif') return 'image/gif';
+  if (extension === 'webp') return 'image/webp';
+  return 'image/png';
+}
+
+export function extensionForMediaType(mediaType: string) {
+  if (mediaType === 'image/jpeg') return 'jpg';
+  if (mediaType === 'image/gif') return 'gif';
+  if (mediaType === 'image/webp') return 'webp';
+  if (mediaType === 'image/svg+xml') return 'svg';
+  return 'png';
+}
+
+export function orderedChapters(chapters: Chapter[]) {
+  const sectionOrder = { 'front-matter': 0, body: 1, 'back-matter': 2 } as const;
+  return chapters
+    .map((chapter, index) => ({ chapter, index }))
+    .sort((a, b) => sectionOrder[a.chapter.section] - sectionOrder[b.chapter.section] || a.index - b.index)
+    .map(({ chapter }) => chapter);
+}
+
+export function normalizeImageAttrs(node: JSONContent): ImageFigureAttrs {
+  const attrs = (node.attrs ?? {}) as Partial<ImageFigureAttrs>;
+  return {
+    src: typeof attrs.src === 'string' ? attrs.src : '',
+    alt: typeof attrs.alt === 'string' ? attrs.alt : '',
+    caption: typeof attrs.caption === 'string' ? attrs.caption : '',
+    alignment: attrs.alignment === 'left' || attrs.alignment === 'right' ? attrs.alignment : 'center',
+    width: attrs.width === '50%' || attrs.width === '75%' ? attrs.width : '100%',
+    storagePath: typeof attrs.storagePath === 'string' ? attrs.storagePath : null,
+  };
+}
+
+function collectImageSources(node: JSONContent, sources: Set<string>) {
+  if (node.type === 'imageFigure' && typeof node.attrs?.src === 'string' && node.attrs.src) sources.add(node.attrs.src);
+  node.content?.forEach((child) => collectImageSources(child, sources));
+}
+
+export async function loadImageAssets(chapters: Chapter[]) {
+  const sources = new Set<string>();
+  chapters.forEach((chapter) => collectImageSources(chapter.content, sources));
+  const assets = new Map<string, ImageAsset>();
+  let imageIndex = 0;
+  for (const source of sources) {
+    try {
+      const response = await fetch(source);
+      if (!response.ok) continue;
+      const mediaType = safeMediaType(response.headers.get('content-type'), source);
+      const data = new Uint8Array(await response.arrayBuffer());
+      assets.set(source, { href: `images/image-${imageIndex}.${extensionForMediaType(mediaType)}`, mediaType, data });
+      imageIndex += 1;
+    } catch {
+      // Expired object URLs remain represented by their alt text/caption in exports.
+    }
+  }
+  return assets;
+}
+
+function renderMarks(value: string, marks: JSONContent['marks']) {
+  return (marks ?? []).reduce((html, mark) => {
+    switch (mark.type) {
+      case 'bold': return `<strong>${html}</strong>`;
+      case 'italic': return `<em>${html}</em>`;
+      case 'strike': return `<del>${html}</del>`;
+      case 'code': return `<code>${html}</code>`;
+      case 'link': {
+        const href = typeof mark.attrs?.href === 'string' && /^(https?:|mailto:)/i.test(mark.attrs.href) ? mark.attrs.href : '#';
+        return `<a href="${escapeXml(href)}">${html}</a>`;
+      }
+      default: return html;
+    }
+  }, value);
+}
+
+export function plainText(node: JSONContent): string {
+  if (node.type === 'text') return node.text ?? '';
+  if (node.type === 'hardBreak') return '\n';
+  if (node.type === 'imageFigure') return typeof node.attrs?.caption === 'string' ? node.attrs.caption : '';
+  return (node.content ?? []).map(plainText).join('');
+}
+
+export function hasLeadingChapterHeading(document: JSONContent, title: string) {
+  const leadingNodes = document.type === 'doc' ? (document.content ?? []).slice(0, 4) : [];
+  const normalizedTitle = title.trim().toLocaleLowerCase();
+  return leadingNodes.some((node) => node.type === 'heading' && plainText(node).trim().toLocaleLowerCase() === normalizedTitle);
+}
+
+function renderInline(node: JSONContent, options: ManuscriptRenderOptions): string {
+  if (node.type === 'text') return renderMarks(escapeXml(node.text ?? ''), node.marks);
+  if (node.type === 'hardBreak') return '<br />';
+  return renderChildren(node.content ?? [], options);
+}
+
+function imageFigureClass(attrs: ImageFigureAttrs) {
+  return `image-figure align-${attrs.alignment} width-${attrs.width.replace('%', '')}`;
+}
+
+function renderImageFigure(node: JSONContent, options: ManuscriptRenderOptions) {
+  const attrs = normalizeImageAttrs(node);
+  const asset = options.assets?.get(attrs.src);
+  const imageSrc = options.assets ? (asset ? `${options.imagePrefix ?? ''}${asset.href}` : '') : attrs.src;
+  const image = imageSrc
+    ? `<img src="${escapeXml(imageSrc)}" alt="${escapeXml(attrs.alt)}" />`
+    : `<p class="image-unavailable">[Image: ${escapeXml(attrs.alt || 'Unavailable image')}]</p>`;
+  const caption = attrs.caption ? `<figcaption>${escapeXml(attrs.caption)}</figcaption>` : '';
+  return `<figure class="${imageFigureClass(attrs)}">${image}${caption}</figure>`;
+}
+
+export function renderNode(node: JSONContent, options: ManuscriptRenderOptions = {}): string {
+  switch (node.type) {
+    case 'doc': return renderChildren(node.content ?? [], options);
+    case 'paragraph': return `<p>${renderChildren(node.content ?? [], options)}</p>`;
+    case 'heading': {
+      const level = Math.min(6, Math.max(1, Number(node.attrs?.level) || 1));
+      return `<h${level}>${renderChildren(node.content ?? [], options)}</h${level}>`;
+    }
+    case 'blockquote': return `<blockquote>${renderChildren(node.content ?? [], options)}</blockquote>`;
+    case 'bulletList': return `<ul>${renderChildren(node.content ?? [], options)}</ul>`;
+    case 'orderedList': return `<ol>${renderChildren(node.content ?? [], options)}</ol>`;
+    case 'listItem': return `<li>${renderChildren(node.content ?? [], options)}</li>`;
+    case 'horizontalRule': return '<hr />';
+    case 'imageFigure': return renderImageFigure(node, options);
+    case 'text': return renderInline(node, options);
+    case 'hardBreak': return '<br />';
+    default: return renderChildren(node.content ?? [], options);
+  }
+}
+
+export function renderChildren(nodes: JSONContent[], options: ManuscriptRenderOptions = {}) {
+  return nodes.map((node) => renderNode(node, options)).join('');
+}
+
+export function safeFilename(title: string, extension: string) {
+  const base = title.trim().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'somaflix-book';
+  return `${base}.${extension}`;
+}
