@@ -251,7 +251,7 @@ button { color: inherit; cursor: pointer; }
 .editor-toolbar .suggesting-active { display: flex; align-items: center; gap: 6px; margin-left: auto; color: #d19aff; background: #351850; }
 .suggest-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--studio-purple); }
 .editor-page { max-width: 800px; min-height: 630px; margin: 0 auto; padding: clamp(36px, 5vw, 70px) clamp(32px, 7vw, 100px); border: 1px solid #352543; border-radius: 4px; outline: 0; background: #fbf9fc; color: #30263a; box-shadow: 0 25px 65px #0007; font: 17px/1.8 'Playfair Display', Georgia, serif; }
-.editor-page:focus, .editor-page:focus-within { border-color: #9e54ce; box-shadow: 0 25px 65px #0007, 0 0 0 2px #9e54ce33; }
+.editor-page .ProseMirror, .editor-page.ProseMirror { outline: none; }
 .editor-page .editor-kicker { margin: 0 0 20px; color: #9252b2; font: 600 11px 'DM Mono', monospace; letter-spacing: .19em; }
 .editor-page > p:first-child { margin: 0 0 20px; color: #9252b2; font: 600 11px/1.4 'DM Mono', monospace; letter-spacing: .19em; }
 .editor-page h2 { margin: 0 0 27px; color: #201a27; font: 700 clamp(28px, 4vw, 43px) 'Playfair Display', Georgia, serif; line-height: 1.12; }
