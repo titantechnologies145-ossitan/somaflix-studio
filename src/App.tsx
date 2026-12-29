@@ -5,7 +5,7 @@ import { ReviewSidebar } from './components/ReviewSidebar';
 import { TopBar } from './components/TopBar';
 import { mockChapters, mockComments } from './mock/studioData';
 import type { JSONContent } from '@tiptap/core';
-import type { ReviewPanel, StudioMode } from './types/studio';
+import type { BinderSection, ReviewPanel, StudioMode } from './types/studio';
 import { ObjectUrlRegistry } from './editor/objectUrlRegistry';
 
 export default function App() {
@@ -29,11 +29,35 @@ export default function App() {
     });
   };
 
+  const reorderChapter = (chapterId: string, targetSection: BinderSection, targetIndex: number) => {
+    setChapters((currentChapters) => {
+      const movingChapter = currentChapters.find((chapter) => chapter.id === chapterId);
+      if (!movingChapter) return currentChapters;
+
+      const remaining = currentChapters.filter((chapter) => chapter.id !== chapterId);
+      const grouped: Record<BinderSection, typeof currentChapters> = {
+        'front-matter': remaining.filter((chapter) => chapter.section === 'front-matter'),
+        body: remaining.filter((chapter) => chapter.section === 'body'),
+        'back-matter': remaining.filter((chapter) => chapter.section === 'back-matter'),
+      };
+      const nextChapter = { ...movingChapter, section: targetSection };
+      const destination = grouped[targetSection];
+      const sourceIndex = currentChapters
+        .filter((chapter) => chapter.section === movingChapter.section)
+        .findIndex((chapter) => chapter.id === chapterId);
+      const adjustedIndex = movingChapter.section === targetSection && sourceIndex < targetIndex
+        ? targetIndex - 1
+        : targetIndex;
+      destination.splice(Math.max(0, Math.min(adjustedIndex, destination.length)), 0, nextChapter);
+      return [...grouped['front-matter'], ...grouped.body, ...grouped['back-matter']];
+    });
+  };
+
   return (
     <div className="studio-app">
       <TopBar bookTitle="The Art of Beginning" chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} />
       <div className={`studio-workspace ${rightCollapsed ? 'right-collapsed' : ''}`}>
-        <ChapterBinder chapters={chapters} activeChapterId={activeChapter.id} onSelect={(chapter) => setActiveChapterId(chapter.id)} />
+        <ChapterBinder chapters={chapters} activeChapterId={activeChapter.id} onSelect={(chapter) => setActiveChapterId(chapter.id)} onReorder={reorderChapter} />
         <EditorCanvas key={activeChapter.id} chapter={activeChapter} mode={mode} onDocumentChange={updateChapterDocument} />
         {rightCollapsed ? (
           <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar">←<span>Review</span></button>

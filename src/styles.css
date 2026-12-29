@@ -69,6 +69,11 @@ button { color: inherit; cursor: pointer; }
 .binder-section-count { margin-left: auto; color: var(--studio-faint); font: 11px 'DM Mono', monospace; }
 .binder-chapters { display: grid; gap: 4px; }
 .binder-chapter { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; padding: 10px 8px; border: 1px solid transparent; border-radius: 9px; background: transparent; text-align: left; }
+.binder-chapter[draggable='true'] { cursor: grab; }
+.binder-chapter[draggable='true']:active { cursor: grabbing; }
+.binder-chapter.is-dragging { opacity: .45; border-style: dashed; }
+.binder-chapter.drop-target { border-color: var(--studio-purple); box-shadow: inset 0 -2px 0 var(--studio-purple); }
+.binder-chapters.drop-active { min-height: 36px; border-bottom: 1px dashed #b966ff88; }
 .binder-chapter:hover { background: #1b1126; border-color: var(--studio-line); }
 .binder-chapter.active { background: linear-gradient(100deg, #32134a, #20122f); border-color: #8e42c766; box-shadow: inset 3px 0 0 var(--studio-purple); }
 .binder-chapter-status { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--studio-faint); }
