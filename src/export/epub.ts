@@ -46,6 +46,7 @@ const CONTAINER_XML = `<?xml version="1.0" encoding="UTF-8"?>
 </container>`;
 
 function chapterXhtml(chapter: Chapter, assets: Map<string, ImageAsset>, language: string) {
+  // EPUB reader support for gradient text varies, so the shared renderer uses the first gradient stop as a solid fallback.
   const body = renderNode(chapter.content, { assets, imagePrefix: '../', edition: 'ebook' });
   const chapterHeading = hasLeadingChapterHeading(chapter.content, chapter.title) ? '' : `<h1>${escapeXml(chapter.title)}</h1>`;
   return `<?xml version="1.0" encoding="UTF-8"?>

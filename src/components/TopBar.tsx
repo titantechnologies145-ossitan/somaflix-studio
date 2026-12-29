@@ -17,9 +17,14 @@ interface TopBarProps {
   onExportDocx: () => void;
   onPrintPdf: () => void;
   storageMode: 'local' | 'cloud';
+  leftCollapsed: boolean;
+  rightCollapsed: boolean;
+  onToggleBinder: () => void;
+  onToggleInspector: () => void;
+  onFocusMode: () => void;
 }
 
-export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange, saveStatus, isExporting, exportLabel, exportError, onExportEpub, onExportDocx, onPrintPdf, storageMode, syncState }: TopBarProps) {
+export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange, saveStatus, isExporting, exportLabel, exportError, onExportEpub, onExportDocx, onPrintPdf, storageMode, syncState, leftCollapsed, rightCollapsed, onToggleBinder, onToggleInspector, onFocusMode }: TopBarProps) {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const statusLabel = storageMode === 'cloud'
     ? syncState === 'offline' ? 'Offline — cached locally' : syncState === 'syncing' ? 'Syncing queued changes...' : syncState === 'conflict' ? 'Conflict — review needed' : 'Synced to cloud'
@@ -39,6 +44,11 @@ export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange,
       <div className="studio-topbar-meta">
         <span className="studio-word-count"><b>{wordCount.toLocaleString()}</b> words</span>
         <span className={`studio-save-status ${saveStatus} ${syncState}`} aria-live="polite"><i /> {statusLabel}</span>
+      </div>
+      <div className="studio-layout-controls" role="group" aria-label="Workspace layout">
+        <button className={!leftCollapsed ? 'active' : ''} type="button" aria-label="Toggle chapter binder" aria-pressed={!leftCollapsed} aria-keyshortcuts="Control+Alt+B Meta+Alt+B" title="Toggle binder · Ctrl/⌘+Alt+B" onClick={onToggleBinder}><span aria-hidden="true">▤</span><small>Binder</small></button>
+        <button className={!rightCollapsed ? 'active' : ''} type="button" aria-label="Toggle inspector" aria-pressed={!rightCollapsed} aria-keyshortcuts="Control+Alt+I Meta+Alt+I" title="Toggle inspector · Ctrl/⌘+Alt+I" onClick={onToggleInspector}><span aria-hidden="true">▣</span><small>Inspector</small></button>
+        <button className={leftCollapsed && rightCollapsed ? 'active' : ''} type="button" aria-label="Focus mode: collapse both sidebars" aria-pressed={leftCollapsed && rightCollapsed} aria-keyshortcuts="Control+Alt+F Meta+Alt+F" title="Focus mode · Ctrl/⌘+Alt+F" onClick={onFocusMode}><span aria-hidden="true">⛶</span><small>Focus</small></button>
       </div>
       <div className="studio-mode-toggle" role="group" aria-label="Workspace mode">
         <button className={mode === 'editor' ? 'active' : ''} onClick={() => onModeChange('editor')} type="button">Editor</button>

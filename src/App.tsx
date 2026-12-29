@@ -60,6 +60,22 @@ const BOOK_AUTHOR = 'SomaFlix author';
 
 type SyncState = 'local' | 'offline' | 'syncing' | 'synced' | 'conflict';
 
+interface LayoutPreferences {
+  leftCollapsed: boolean;
+  rightCollapsed: boolean;
+}
+
+function readLayoutPreferences(ownerId?: string): LayoutPreferences {
+  try {
+    const raw = localStorage.getItem(`somaflix-studio-layout:v1:${ownerId || 'session'}`);
+    if (!raw) return { leftCollapsed: false, rightCollapsed: false };
+    const value = JSON.parse(raw) as Partial<LayoutPreferences>;
+    return { leftCollapsed: value.leftCollapsed === true, rightCollapsed: value.rightCollapsed === true };
+  } catch {
+    return { leftCollapsed: false, rightCollapsed: false };
+  }
+}
+
 interface ChapterConflict {
   local: OfflineChapterDraft;
   remote: Chapter;
@@ -122,7 +138,8 @@ export default function App() {
   const [editorRevision, setEditorRevision] = useState(0);
   const [mode, setMode] = useState<StudioMode>('editor');
   const [reviewPanel, setReviewPanel] = useState<ReviewPanel>('comments');
-  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [leftCollapsed, setLeftCollapsed] = useState(() => readLayoutPreferences().leftCollapsed);
+  const [rightCollapsed, setRightCollapsed] = useState(() => readLayoutPreferences().rightCollapsed);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(cloudMode ? 'saving' : 'saved');
   const [exportLabel, setExportLabel] = useState<string | null>(null);
   const isExporting = exportLabel !== null;
@@ -139,10 +156,44 @@ export default function App() {
   };
   const activeChapter = useMemo(() => chapters.find((chapter) => chapter.id === activeChapterId) ?? chapters[0], [activeChapterId, chapters]);
   const mediaAssets = useMemo(() => mergeStudioMediaAssets(chapters, listedMediaAssets), [chapters, listedMediaAssets]);
+  const layoutOwnerKey = cloudContext?.ownerId ?? 'session';
+  const loadedLayoutOwner = useRef(layoutOwnerKey);
 
   useEffect(() => {
     chaptersRef.current = chapters;
   }, [chapters]);
+
+  useEffect(() => {
+    if (loadedLayoutOwner.current !== layoutOwnerKey) {
+      loadedLayoutOwner.current = layoutOwnerKey;
+      const savedLayout = readLayoutPreferences(layoutOwnerKey);
+      setLeftCollapsed(savedLayout.leftCollapsed);
+      setRightCollapsed(savedLayout.rightCollapsed);
+      return;
+    }
+    try {
+      localStorage.setItem(`somaflix-studio-layout:v1:${layoutOwnerKey}`, JSON.stringify({ leftCollapsed, rightCollapsed }));
+    } catch {
+      // Layout preferences are optional and do not affect manuscript editing.
+    }
+  }, [layoutOwnerKey, leftCollapsed, rightCollapsed]);
+
+  useEffect(() => {
+    const handleLayoutShortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey || event.repeat || event.defaultPrevented) return;
+      if (event.getModifierState('AltGraph')) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      const key = event.key.toLowerCase();
+      if (key === 'b') setLeftCollapsed((collapsed) => !collapsed);
+      else if (key === 'i') setRightCollapsed((collapsed) => !collapsed);
+      else if (key === 'f') { setLeftCollapsed(true); setRightCollapsed(true); }
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', handleLayoutShortcut);
+    return () => window.removeEventListener('keydown', handleLayoutShortcut);
+  }, []);
 
   useEffect(() => {
     objectUrls.current.sync(chapters.map((chapter) => chapter.content));
@@ -836,14 +887,14 @@ export default function App() {
 
   return (
     <div className="studio-app">
-      <TopBar bookTitle={bookTitle} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} syncState={syncState} isExporting={isExporting} exportLabel={exportLabel} exportError={exportError} onExportEpub={exportBook} onExportDocx={exportDocxBook} onPrintPdf={printPdfBook} storageMode={cloudMode ? 'cloud' : 'local'} />
+      <TopBar bookTitle={bookTitle} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} syncState={syncState} isExporting={isExporting} exportLabel={exportLabel} exportError={exportError} onExportEpub={exportBook} onExportDocx={exportDocxBook} onPrintPdf={printPdfBook} storageMode={cloudMode ? 'cloud' : 'local'} leftCollapsed={leftCollapsed} rightCollapsed={rightCollapsed} onToggleBinder={() => setLeftCollapsed((collapsed) => !collapsed)} onToggleInspector={() => setRightCollapsed((collapsed) => !collapsed)} onFocusMode={() => { const restore = leftCollapsed && rightCollapsed; setLeftCollapsed(!restore); setRightCollapsed(!restore); }} />
       {cloudError && <div className="studio-cloud-alert" role="status">Cloud sync issue: {cloudError}</div>}
       {chapterConflict && <ConflictPrompt chapterTitle={chapterConflict.remote.title} onKeepLocal={keepLocalConflictDraft} onLoadCloud={loadCloudConflictVersion} onSaveSnapshot={saveCloudConflictSnapshot} />}
-      <div className={`studio-workspace ${rightCollapsed ? 'right-collapsed' : ''}`}>
-        <ChapterBinder chapters={chapters} activeChapterId={activeChapter.id} onSelect={(chapter) => setActiveChapterId(chapter.id)} onReorder={reorderChapter} />
+      <div className={`studio-workspace ${leftCollapsed ? 'left-collapsed' : ''} ${rightCollapsed ? 'right-collapsed' : ''}`}>
+        {leftCollapsed ? <button className="binder-expand" type="button" onClick={() => setLeftCollapsed(false)} aria-label="Expand chapter binder" title="Expand binder (Ctrl/⌘+Alt+B)">→<span>Binder</span></button> : <ChapterBinder chapters={chapters} activeChapterId={activeChapter.id} onSelect={(chapter) => setActiveChapterId(chapter.id)} onReorder={reorderChapter} />}
         <EditorCanvas key={`${activeChapter.id}-${editorRevision}`} chapter={activeChapter} mode={mode} ownerId={cloudContext?.ownerId} mediaAssets={mediaAssets} mediaLoading={mediaLoading} mediaError={mediaError} onRefreshMediaAssets={refreshMediaAssets} onDeleteMediaAsset={deleteMediaAsset} onDocumentChange={updateChapterDocument} onStatusChange={updateChapterStatus} />
         {rightCollapsed ? (
-          <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar">←<span>Review</span></button>
+          <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar" title="Expand inspector (Ctrl/⌘+Alt+I)">←<span>Inspector</span></button>
         ) : (
           <ReviewSidebar chapter={activeChapter} chapters={chapters} bookTitle={bookTitle} bookAuthor={bookAuthor} language={publishMetadata.language} publishMetadata={publishMetadata} onPublishMetadataChange={updatePublishMetadata} betaLinks={betaLinks} betaFeedback={betaFeedback} onCreateBetaLink={createBetaLink} onDeactivateBetaLink={deactivateBetaLink} onDeleteBetaLink={deleteBetaLink} panel={reviewPanel} comments={comments} snapshots={snapshots} notes={storyNotes} onPanelChange={setReviewPanel} onCollapse={() => setRightCollapsed(true)} onAddComment={addComment} onResolveComment={resolveComment} onSaveSnapshot={saveSnapshot} onRestoreSnapshot={restoreSnapshot} onCreateNote={createStoryNote} onUpdateNote={updateStoryNote} onDeleteNote={deleteStoryNote} onSelectChapter={setActiveChapterId} />
         )}

@@ -1,6 +1,5 @@
 import { Extension, Mark, mergeAttributes } from '@tiptap/core';
 
-const fontFamilies = new Set(['Arial', 'Courier New', 'Georgia', 'Inter', 'Playfair Display', 'Times New Roman', 'Verdana']);
 const lineHeights = new Set(['1', '1.15', '1.5', '2']);
 const borderStyles = new Set(['none', 'bottom', 'box']);
 const directions = new Set(['auto', 'ltr', 'rtl']);
@@ -12,7 +11,14 @@ export function safeFormatColor(value: unknown): string | null {
 function safeFontFamily(value: unknown) {
   if (typeof value !== 'string') return null;
   const normalized = value.replace(/^['"]|['"]$/g, '').trim();
-  return fontFamilies.has(normalized) ? normalized : null;
+  return /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u.test(normalized) ? normalized : null;
+}
+
+export function safeTextGradient(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const match = value.trim().match(/^linear-gradient\(\s*(\d{1,3})deg\s*,\s*(#[\da-f]{6})\s*,\s*(#[\da-f]{6})\s*\)$/i);
+  if (!match || Number(match[1]) > 359) return null;
+  return `linear-gradient(${Number(match[1])}deg, ${match[2].toLowerCase()}, ${match[3].toLowerCase()})`;
 }
 
 function safeFontSize(value: unknown) {
@@ -42,7 +48,10 @@ export const TextStyle = Mark.create({
       fontFamily: {
         default: null,
         parseHTML: (element) => safeFontFamily((element as HTMLElement).style.fontFamily),
-        renderHTML: (attributes) => attributes.fontFamily ? { style: `font-family: ${attributes.fontFamily}` } : {},
+        renderHTML: (attributes) => {
+          const font = safeFontFamily(attributes.fontFamily);
+          return font ? { style: `font-family: '${font}'` } : {};
+        },
       },
       fontSize: {
         default: null,
@@ -58,6 +67,14 @@ export const TextStyle = Mark.create({
         default: null,
         parseHTML: (element) => safeFormatColor((element as HTMLElement).style.backgroundColor),
         renderHTML: (attributes) => attributes.backgroundColor ? { style: `background-color: ${attributes.backgroundColor}` } : {},
+      },
+      gradient: {
+        default: null,
+        parseHTML: (element) => safeTextGradient((element as HTMLElement).dataset.sfGradient) ?? safeTextGradient((element as HTMLElement).style.backgroundImage),
+        renderHTML: (attributes) => {
+          const gradient = safeTextGradient(attributes.gradient);
+          return gradient ? { 'data-sf-gradient': gradient, class: 'somaflix-gradient-text', style: `background-image: ${gradient}` } : {};
+        },
       },
     };
   },

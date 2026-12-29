@@ -11,6 +11,7 @@ export interface ManuscriptRenderOptions {
   assets?: Map<string, ImageAsset>;
   imagePrefix?: string;
   edition?: 'ebook' | 'print';
+  gradientText?: 'solid' | 'css';
 }
 
 export function escapeXml(value: string) {
@@ -106,10 +107,16 @@ function safeFormatColor(value: unknown) {
 }
 
 function safeFontFamily(value: unknown) {
-  const allowed = new Set(['Arial', 'Courier New', 'Georgia', 'Inter', 'Playfair Display', 'Times New Roman', 'Verdana']);
   if (typeof value !== 'string') return null;
   const normalized = value.replace(/^['"]|['"]$/g, '').trim();
-  return allowed.has(normalized) ? normalized : null;
+  return /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u.test(normalized) ? normalized : null;
+}
+
+function safeTextGradient(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const match = value.trim().match(/^linear-gradient\(\s*(\d{1,3})deg\s*,\s*(#[\da-f]{6})\s*,\s*(#[\da-f]{6})\s*\)$/i);
+  if (!match || Number(match[1]) > 359) return null;
+  return `linear-gradient(${Number(match[1])}deg, ${match[2].toLowerCase()}, ${match[3].toLowerCase()})`;
 }
 
 function safeFontSize(value: unknown) {
@@ -119,7 +126,7 @@ function safeFontSize(value: unknown) {
   return match && size >= 8 && size <= 72 ? `${size}${match[2].toLowerCase()}` : null;
 }
 
-function renderMarks(value: string, marks: JSONContent['marks']) {
+function renderMarks(value: string, marks: JSONContent['marks'], options: ManuscriptRenderOptions) {
   return (marks ?? []).reduce((html, mark) => {
     switch (mark.type) {
       case 'bold': return `<strong>${html}</strong>`;
@@ -141,15 +148,19 @@ function renderMarks(value: string, marks: JSONContent['marks']) {
         const attrs = mark.attrs ?? {};
         const family = safeFontFamily(attrs.fontFamily);
         const size = safeFontSize(attrs.fontSize);
-        const color = safeFormatColor(attrs.color);
+        const gradient = safeTextGradient(attrs.gradient);
+        const color = safeFormatColor(attrs.color) ?? gradient?.match(/#[\da-f]{6}/i)?.[0] ?? null;
         const background = safeFormatColor(attrs.backgroundColor);
         const styles = [
           family ? `font-family: '${family}'` : null,
           size ? `font-size: ${size}` : null,
           color ? `color: ${color}` : null,
+          gradient && options.gradientText === 'css' ? `background-image: ${gradient}` : null,
           background ? `background-color: ${background}` : null,
         ].filter(Boolean).join('; ');
-        return styles ? `<span style="${escapeXml(styles)}">${html}</span>` : html;
+        if (!styles) return html;
+        const gradientClass = gradient && options.gradientText === 'css' ? ' class="somaflix-gradient-text"' : '';
+        return `<span${gradientClass} style="${escapeXml(styles)}">${html}</span>`;
       }
       case 'link': {
         const href = typeof mark.attrs?.href === 'string' && /^(https?:|mailto:)/i.test(mark.attrs.href) ? mark.attrs.href : '#';
@@ -192,7 +203,7 @@ export function hasLeadingChapterHeading(document: JSONContent, title: string) {
 }
 
 function renderInline(node: JSONContent, options: ManuscriptRenderOptions): string {
-  if (node.type === 'text') return renderMarks(escapeXml(node.text ?? ''), node.marks);
+  if (node.type === 'text') return renderMarks(escapeXml(node.text ?? ''), node.marks, options);
   if (node.type === 'hardBreak') return '<br />';
   return renderChildren(node.content ?? [], options);
 }

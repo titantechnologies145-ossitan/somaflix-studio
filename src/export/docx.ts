@@ -43,8 +43,9 @@ function safeDocxColor(value: unknown) {
 }
 
 function safeDocxFont(value: unknown) {
-  const allowed = new Set(['Arial', 'Courier New', 'Georgia', 'Inter', 'Playfair Display', 'Times New Roman', 'Verdana']);
-  return typeof value === 'string' && allowed.has(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const normalized = value.replace(/^['"]|['"]$/g, '').trim();
+  return /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u.test(normalized) ? normalized : null;
 }
 
 function textRuns(nodes: JSONContent[]): TextRun[] {
@@ -68,7 +69,9 @@ function textRuns(nodes: JSONContent[]): TextRun[] {
         subScript: marks.some((mark) => mark.type === 'subscript'),
         font: marks.some((mark) => mark.type === 'code') ? 'Consolas' : safeDocxFont(textStyle.fontFamily) ?? undefined,
         size: size && size >= 12 && size <= 108 ? size : undefined,
-        color: safeDocxColor(textStyle.color) ?? undefined,
+        // DOCX records the font name without embedding web fonts; readers use the installed font or their fallback.
+        // Gradient fills fall back to their first solid color for broad OOXML compatibility.
+        color: safeDocxColor(textStyle.color) ?? (typeof textStyle.gradient === 'string' ? safeDocxColor(textStyle.gradient.match(/#[\da-f]{6}/i)?.[0]) : null) ?? undefined,
         shading: background ? { fill: background } : undefined,
       }));
     } else if (node.type === 'hardBreak') {

@@ -23,6 +23,10 @@ p, blockquote, ul, ol { orphans: 3; widows: 3; }
 blockquote { margin: 16pt 0; padding: 2pt 0 2pt 14pt; border-left: 3px solid #7f3bc2; color: #58465f; font-style: italic; }
 mark { color: inherit; }
 .somaflix-outlined { paint-order: stroke fill; }
+.somaflix-gradient-text { color: #7c3aed; }
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  .somaflix-gradient-text { -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+}
 ul, ol { padding-left: 24pt; }
 figure.image-figure { margin: 20pt 0; break-inside: avoid; page-break-inside: avoid; }
 figure.align-left { text-align: left; } figure.align-center { text-align: center; } figure.align-right { text-align: right; }
@@ -41,7 +45,7 @@ export function createPrintHtml(options: PdfExportOptions) {
   const language = safeLanguage(options.language ?? 'en');
   const chapters = orderedChapters(options.chapters);
   const chapterMarkup = chapters.map((chapter, index) => {
-    const body = renderNode(chapter.content, { edition: 'print' });
+    const body = renderNode(chapter.content, { edition: 'print', gradientText: 'css' });
     const heading = hasLeadingChapterHeading(chapter.content, chapter.title) ? '' : `<h2 class="chapter-title">${escapeXml(chapter.title)}</h2>`;
     return `<section class="manuscript-chapter" data-chapter="${index + 1}">${heading}${body}</section>`;
   }).join('');
