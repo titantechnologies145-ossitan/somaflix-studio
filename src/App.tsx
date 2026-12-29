@@ -6,6 +6,7 @@ import { ReviewSidebar } from './components/ReviewSidebar';
 import { TopBar } from './components/TopBar';
 import { mockChapters, mockComments } from './mock/studioData';
 import type { JSONContent } from '@tiptap/core';
+import { countDocumentWords } from './editor/document';
 import type { BetaFeedback, BetaLink, BinderSection, Chapter, ChapterSnapshot, ChapterStatus, PublishMetadata, ReviewComment, ReviewPanel, StoryNote, StudioMediaAsset, StudioMode } from './types/studio';
 import { ObjectUrlRegistry } from './editor/objectUrlRegistry';
 import {
@@ -13,6 +14,7 @@ import {
   createCloudBetaLink,
   createLocalBetaLink,
   createCloudChapterSnapshot,
+  deleteCloudChapter,
   createCloudStoryNote,
   createLocalChapterSnapshot,
   createLocalStoryNote,
@@ -47,6 +49,7 @@ import { deleteStudioImage, listStudioImages, mergeStudioMediaAssets } from './l
 import {
   cacheBookDraft,
   cacheChapterDraft,
+  deleteCachedChapterDraft,
   listPendingOfflineOperations,
   loadOfflineStudioDraft,
   queueOfflineOperation,
@@ -83,6 +86,23 @@ interface ChapterConflict {
 
 function browserIsOnline() {
   return typeof navigator === 'undefined' || navigator.onLine;
+}
+
+const binderSectionOrder: Record<BinderSection, number> = { 'front-matter': 0, body: 1, 'back-matter': 2 };
+
+function insertChapterAtSectionEnd(chapters: Chapter[], nextChapter: Chapter) {
+  const insertionIndex = chapters.findIndex((chapter) => binderSectionOrder[chapter.section] > binderSectionOrder[nextChapter.section]);
+  return insertionIndex < 0
+    ? [...chapters, nextChapter]
+    : [...chapters.slice(0, insertionIndex), nextChapter, ...chapters.slice(insertionIndex)];
+}
+
+function createChapterId() {
+  return globalThis.crypto?.randomUUID?.()
+    ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+      const random = Math.floor(Math.random() * 16);
+      return (char === 'x' ? random : (random & 0x3) | 0x8).toString(16);
+    });
 }
 
 // Network emulation tools (and some browsers) can leave navigator.onLine set to
@@ -135,6 +155,7 @@ export default function App() {
   const [cloudError, setCloudError] = useState<string | null>(null);
   const objectUrls = useRef(new ObjectUrlRegistry());
   const [activeChapterId, setActiveChapterId] = useState(initialState.activeChapterId);
+  const [focusChapterId, setFocusChapterId] = useState<string | null>(null);
   const [editorRevision, setEditorRevision] = useState(0);
   const [mode, setMode] = useState<StudioMode>('editor');
   const [reviewPanel, setReviewPanel] = useState<ReviewPanel>('comments');
@@ -147,6 +168,7 @@ export default function App() {
   const cloudLoadStartedFor = useRef<string | null>(null);
   const skipNextCloudSave = useRef(false);
   const pendingLocalChanges = useRef(false);
+  const pendingChapterDeletes = useRef(new Set<string>());
   const chaptersRef = useRef(chapters);
   const offlineDraftRef = useRef<OfflineStudioDraft | null>(null);
   const offlineDraftPromise = useRef<Promise<OfflineStudioDraft> | null>(null);
@@ -366,10 +388,11 @@ export default function App() {
     if (!browserIsOnline()) {
       setSyncState('offline');
       const timer = window.setTimeout(() => {
+        const deletedChapterIds = [...pendingChapterDeletes.current];
         void queueOfflineOperation({
           type: 'chapter_upsert',
           bookId: cloudContext.bookId,
-          payload: { bookTitle, chapters, publishMetadata },
+          payload: { bookTitle, chapters, publishMetadata, deletedChapterIds },
         });
       }, 650);
       return () => window.clearTimeout(timer);
@@ -380,11 +403,13 @@ export default function App() {
     const titleAtSave = bookTitle;
     const metadataAtSave = publishMetadata;
     const timer = window.setTimeout(() => {
-      void saveCloudStudioState(cloudContext, titleAtSave, chaptersAtSave, metadataAtSave)
+      const deletedChapterIdsAtSave = [...pendingChapterDeletes.current];
+      void saveCloudStudioState(cloudContext, titleAtSave, chaptersAtSave, metadataAtSave, deletedChapterIdsAtSave)
         .then(({ syncedAt }) => {
           setCloudError(null);
           if (chaptersRef.current === chaptersAtSave) {
             pendingLocalChanges.current = false;
+            deletedChapterIdsAtSave.forEach((id) => pendingChapterDeletes.current.delete(id));
             void cacheCurrentDraft(titleAtSave, chaptersAtSave, false, syncedAt, metadataAtSave);
           }
           setSaveStatus('saved');
@@ -397,7 +422,7 @@ export default function App() {
           if (offline) {
             setCloudError(null);
             setSyncState('offline');
-            void queueOfflineOperation({ type: 'chapter_upsert', bookId: cloudContext.bookId, payload: { bookTitle: titleAtSave, chapters: chaptersAtSave, publishMetadata: metadataAtSave } });
+            void queueOfflineOperation({ type: 'chapter_upsert', bookId: cloudContext.bookId, payload: { bookTitle: titleAtSave, chapters: chaptersAtSave, publishMetadata: metadataAtSave, deletedChapterIds: deletedChapterIdsAtSave } });
           } else {
             setCloudError(error instanceof Error ? error.message : 'Could not save your Studio workspace.');
           }
@@ -526,10 +551,14 @@ export default function App() {
     for (const operation of operations) {
       try {
         if (operation.type === 'chapter_upsert') {
-          const payload = operation.payload as { bookTitle: string; chapters: Chapter[]; publishMetadata?: PublishMetadata };
-          const result = await saveCloudStudioState(cloudContext, payload.bookTitle, payload.chapters, payload.publishMetadata);
+          const payload = operation.payload as { bookTitle: string; chapters: Chapter[]; publishMetadata?: PublishMetadata; deletedChapterIds?: string[] };
+          const result = await saveCloudStudioState(cloudContext, payload.bookTitle, payload.chapters, payload.publishMetadata, payload.deletedChapterIds ?? []);
           pendingLocalChanges.current = false;
+          payload.deletedChapterIds?.forEach((id) => pendingChapterDeletes.current.delete(id));
           await cacheCurrentDraft(payload.bookTitle, payload.chapters, false, result.syncedAt, payload.publishMetadata ?? publishMetadata);
+        } else if (operation.type === 'chapter_delete') {
+          const payload = operation.payload as { chapterId: string };
+          await deleteCloudChapter(cloudContext, payload.chapterId);
         } else if (operation.type === 'snapshot_create') {
           const payload = operation.payload as { chapter: Chapter; label: string };
           await createCloudChapterSnapshot(cloudContext, payload.chapter, payload.label);
@@ -587,11 +616,104 @@ export default function App() {
     )));
   };
 
+  const addChapter = (section: BinderSection) => {
+    const now = new Date().toISOString();
+    const id = createChapterId();
+    const content: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
+    const chapter: Chapter = { id, title: 'New chapter', section, content, wordCount: countDocumentWords(content), status: 'draft', updatedAt: now };
+    pendingLocalChanges.current = true;
+    setChapters((current) => insertChapterAtSectionEnd(current, chapter));
+    setActiveChapterId(id);
+    setFocusChapterId(id);
+    setMode('editor');
+  };
+
+  const renameChapter = (chapter: Chapter) => {
+    if (chapter.status === 'locked') {
+      window.alert('Unlock this chapter before renaming it.');
+      return;
+    }
+    const title = window.prompt('Rename chapter', chapter.title)?.trim();
+    if (!title || title === chapter.title) return;
+    pendingLocalChanges.current = true;
+    setChapters((current) => current.map((item) => item.id === chapter.id ? { ...item, title, updatedAt: new Date().toISOString() } : item));
+  };
+
+  const duplicateChapter = (chapter: Chapter) => {
+    const id = createChapterId();
+    const duplicate: Chapter = {
+      ...chapter,
+      id,
+      title: `${chapter.title} (copy)`,
+      content: JSON.parse(JSON.stringify(chapter.content)) as JSONContent,
+      status: 'draft',
+      updatedAt: new Date().toISOString(),
+    };
+    pendingLocalChanges.current = true;
+    setChapters((current) => insertChapterAtSectionEnd(current, duplicate));
+    setActiveChapterId(id);
+    setFocusChapterId(id);
+    setMode('editor');
+  };
+
+  const setBulkChapterStatus = (status: ChapterStatus) => {
+    const now = new Date().toISOString();
+    pendingLocalChanges.current = true;
+    setChapters((current) => current.map((chapter) => chapter.status === 'locked' ? chapter : { ...chapter, status, updatedAt: now }));
+  };
+
+  const deleteChapter = async (chapter: Chapter) => {
+    if (chapter.status === 'locked') {
+      window.alert('Unlock this chapter before deleting it.');
+      return;
+    }
+    if (chapters.length <= 1) {
+      window.alert('Keep at least one chapter in the manuscript. Add another chapter before deleting this one.');
+      return;
+    }
+    if (!window.confirm(`Delete “${chapter.title}”? Its comments, snapshots, and beta-reader feedback will also be deleted.`)) return;
+    if (cloudMode && !cloudContext) {
+      window.alert('Wait for the cloud manuscript to finish loading before deleting a chapter.');
+      return;
+    }
+    if (cloudMode && cloudContext) {
+      pendingChapterDeletes.current.add(chapter.id);
+      const deletion = { type: 'chapter_delete' as const, bookId: cloudContext.bookId, chapterId: chapter.id, payload: { chapterId: chapter.id } };
+      if (!browserIsOnline()) {
+        await queueOfflineOperation(deletion);
+        setSyncState('offline');
+      } else {
+        try {
+          await deleteCloudChapter(cloudContext, chapter.id);
+        } catch (error) {
+          if (!isConnectivityError(error)) {
+            pendingChapterDeletes.current.delete(chapter.id);
+            window.alert(error instanceof Error ? error.message : 'Could not delete the chapter. Try again.');
+            return;
+          }
+          await queueOfflineOperation(deletion);
+          setSyncState('offline');
+        }
+      }
+    }
+    await deleteCachedChapterDraft(chapter.id);
+    const remaining = chapters.filter((item) => item.id !== chapter.id);
+    pendingLocalChanges.current = true;
+    setChapters(remaining);
+    setSnapshots((current) => current.filter((snapshot) => snapshot.chapterId !== chapter.id));
+    setComments((current) => current.filter((comment) => comment.chapterId !== chapter.id));
+    setBetaFeedback((current) => current.filter((item) => item.chapterId !== chapter.id));
+    const nextChapter = remaining.find((item) => item.section === chapter.section) ?? remaining[0];
+    setActiveChapterId((currentId) => currentId === chapter.id ? nextChapter.id : currentId);
+  };
+
   const reorderChapter = (chapterId: string, targetSection: BinderSection, targetIndex: number) => {
+    const moving = chapters.find((chapter) => chapter.id === chapterId);
+    if (!moving || moving.status === 'locked') return;
     pendingLocalChanges.current = true;
     setChapters((currentChapters) => {
       const movingChapter = currentChapters.find((chapter) => chapter.id === chapterId);
-      if (!movingChapter) return currentChapters;
+      if (!movingChapter || movingChapter.status === 'locked') return currentChapters;
 
       const remaining = currentChapters.filter((chapter) => chapter.id !== chapterId);
       const grouped: Record<BinderSection, typeof currentChapters> = {
@@ -658,8 +780,8 @@ export default function App() {
     setComments((current) => current.map((item) => item.id === commentId ? { ...item, resolved } : item));
   };
 
-  const saveSnapshot = async (label: string) => {
-    const chapter = chapters.find((item) => item.id === activeChapter.id);
+  const saveSnapshot = async (label: string, chapterId = activeChapter.id) => {
+    const chapter = chapters.find((item) => item.id === chapterId);
     if (!chapter) throw new Error('Chapter not found.');
     setSaveStatus('saving');
     if (cloudMode && cloudContext && !browserIsOnline()) {
@@ -891,8 +1013,21 @@ export default function App() {
       {cloudError && <div className="studio-cloud-alert" role="status">Cloud sync issue: {cloudError}</div>}
       {chapterConflict && <ConflictPrompt chapterTitle={chapterConflict.remote.title} onKeepLocal={keepLocalConflictDraft} onLoadCloud={loadCloudConflictVersion} onSaveSnapshot={saveCloudConflictSnapshot} />}
       <div className={`studio-workspace ${leftCollapsed ? 'left-collapsed' : ''} ${rightCollapsed ? 'right-collapsed' : ''}`}>
-        {leftCollapsed ? <button className="binder-expand" type="button" onClick={() => setLeftCollapsed(false)} aria-label="Expand chapter binder" title="Expand binder (Ctrl/⌘+Alt+B)">→<span>Binder</span></button> : <ChapterBinder chapters={chapters} activeChapterId={activeChapter.id} onSelect={(chapter) => setActiveChapterId(chapter.id)} onReorder={reorderChapter} />}
-        <EditorCanvas key={`${activeChapter.id}-${editorRevision}`} chapter={activeChapter} mode={mode} ownerId={cloudContext?.ownerId} mediaAssets={mediaAssets} mediaLoading={mediaLoading} mediaError={mediaError} onRefreshMediaAssets={refreshMediaAssets} onDeleteMediaAsset={deleteMediaAsset} onDocumentChange={updateChapterDocument} onStatusChange={updateChapterStatus} />
+        {leftCollapsed ? <button className="binder-expand" type="button" onClick={() => setLeftCollapsed(false)} aria-label="Expand chapter binder" title="Expand binder (Ctrl/⌘+Alt+B)">→<span>Binder</span></button> : <ChapterBinder
+          chapters={chapters}
+          activeChapterId={activeChapter.id}
+          defaultSection={activeChapter.section ?? 'body'}
+          onSelect={(chapter) => setActiveChapterId(chapter.id)}
+          onReorder={reorderChapter}
+          onAddChapter={addChapter}
+          onRename={renameChapter}
+          onDuplicate={duplicateChapter}
+          onSetStatus={updateChapterStatus}
+          onBulkStatus={setBulkChapterStatus}
+          onSaveSnapshot={(chapterId) => saveSnapshot('Binder snapshot', chapterId)}
+          onDelete={deleteChapter}
+        />}
+        <EditorCanvas key={`${activeChapter.id}-${editorRevision}`} chapter={activeChapter} mode={mode} ownerId={cloudContext?.ownerId} focusOnMount={focusChapterId === activeChapter.id} onEditorFocused={(chapterId) => setFocusChapterId((current) => current === chapterId ? null : current)} mediaAssets={mediaAssets} mediaLoading={mediaLoading} mediaError={mediaError} onRefreshMediaAssets={refreshMediaAssets} onDeleteMediaAsset={deleteMediaAsset} onDocumentChange={updateChapterDocument} onStatusChange={updateChapterStatus} />
         {rightCollapsed ? (
           <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar" title="Expand inspector (Ctrl/⌘+Alt+I)">←<span>Inspector</span></button>
         ) : (

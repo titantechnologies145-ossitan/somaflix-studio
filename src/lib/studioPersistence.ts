@@ -334,7 +334,7 @@ export async function loadCloudStudioState(ownerId: string, fallback: CloudStudi
   };
 }
 
-export async function saveCloudStudioState(context: CloudStudioContext, bookTitle: string, chapters: Chapter[], publishMetadata?: PublishMetadata) {
+export async function saveCloudStudioState(context: CloudStudioContext, bookTitle: string, chapters: Chapter[], publishMetadata?: PublishMetadata, confirmedDeletedChapterIds: string[] = []) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const now = new Date().toISOString();
   const metadata = normalizePublishMetadata(publishMetadata);
@@ -354,25 +354,45 @@ export async function saveCloudStudioState(context: CloudStudioContext, bookTitl
     throw withMetadata.error;
   }
 
+  const { data: existingRows, error: existingError } = await supabase
+    .from('studio_chapters')
+    .select('id')
+    .eq('book_id', context.bookId);
+  if (existingError) throw existingError;
+  const existingIds = new Set((existingRows ?? []).map((row) => String((row as { id?: unknown }).id ?? '')));
   const positions: Record<DbSection, number> = { front: 0, body: 0, back: 0 };
   for (const chapter of chapters) {
     const section = toDbSection(chapter.section);
-    const { error } = await supabase
-      .from('studio_chapters')
-      .update({
-        section,
-        title: chapter.title,
-        sort_order: positions[section]++,
-        status: normalizeChapterStatus(chapter.status),
-        content: cloneJson(chapter.content),
-        word_count: chapter.wordCount,
-        updated_at: now,
-      })
-      .eq('id', chapter.id)
-      .eq('book_id', context.bookId);
+    const values = {
+      section,
+      title: chapter.title,
+      sort_order: positions[section]++,
+      status: normalizeChapterStatus(chapter.status),
+      content: cloneJson(chapter.content),
+      word_count: chapter.wordCount,
+      updated_at: now,
+    };
+    const result = existingIds.has(chapter.id)
+      ? await supabase.from('studio_chapters').update(values).eq('id', chapter.id).eq('book_id', context.bookId)
+      : await supabase.from('studio_chapters').insert({ id: chapter.id, book_id: context.bookId, ...values });
+    if (result.error) throw result.error;
+  }
+  const explicitlyDeletedIds = [...new Set(confirmedDeletedChapterIds.filter((id) => typeof id === 'string' && id.length > 0))];
+  if (explicitlyDeletedIds.length) {
+    const { error } = await supabase.from('studio_chapters').delete().eq('book_id', context.bookId).in('id', explicitlyDeletedIds);
     if (error) throw error;
   }
   return { syncedAt: now };
+}
+
+export async function deleteCloudChapter(context: CloudStudioContext, chapterId: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase
+    .from('studio_chapters')
+    .delete()
+    .eq('id', chapterId)
+    .eq('book_id', context.bookId);
+  if (error) throw error;
 }
 
 const BETA_LINK_SELECT = 'id, book_id, owner_id, token, label, chapter_scope, chapter_ids, active, expires_at, created_at';

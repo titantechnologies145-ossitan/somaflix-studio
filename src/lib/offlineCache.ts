@@ -8,7 +8,7 @@ const CHAPTERS_STORE = 'chapters';
 const QUEUE_STORE = 'queue';
 const MEDIA_STORE = 'media';
 
-export type OfflineQueueOperationType = 'chapter_upsert' | 'snapshot_create' | 'comment_mutation' | 'story_note_mutation';
+export type OfflineQueueOperationType = 'chapter_upsert' | 'chapter_delete' | 'snapshot_create' | 'comment_mutation' | 'story_note_mutation';
 
 export interface OfflineBookDraft {
   id: string;
@@ -146,6 +146,10 @@ export async function cacheBookDraft(draft: OfflineBookDraft) {
 
 export async function cacheChapterDraft(draft: OfflineChapterDraft) {
   await put(CHAPTERS_STORE, draft);
+}
+
+export async function deleteCachedChapterDraft(chapterId: string) {
+  await remove(CHAPTERS_STORE, chapterId);
 }
 
 export async function queueOfflineOperation(input: Omit<PendingOfflineOperation, 'id' | 'createdAt'> & { id?: string; createdAt?: string }) {

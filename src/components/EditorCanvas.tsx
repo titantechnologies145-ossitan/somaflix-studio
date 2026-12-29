@@ -20,6 +20,8 @@ interface EditorCanvasProps {
   mode: StudioMode;
   onDocumentChange: (chapterId: string, content: JSONContent, wordCount: number) => void;
   onStatusChange: (chapterId: string, status: ChapterStatus) => void;
+  focusOnMount?: boolean;
+  onEditorFocused?: (chapterId: string) => void;
   ownerId?: string;
   mediaAssets: StudioMediaAsset[];
   mediaLoading: boolean;
@@ -97,7 +99,7 @@ function applyTextCase(editor: Editor, mode: string) {
   if (transaction.docChanged) editor.view.dispatch(transaction);
   editor.commands.focus();
 }
-export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, ownerId, mediaAssets, mediaLoading, mediaError, onRefreshMediaAssets, onDeleteMediaAsset }: EditorCanvasProps) {
+export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, focusOnMount = false, onEditorFocused, ownerId, mediaAssets, mediaLoading, mediaError, onRefreshMediaAssets, onDeleteMediaAsset }: EditorCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
@@ -189,6 +191,12 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
     },
     editable,
   }, [chapter.id, chapter.status, editable, ownerId]);
+
+  useEffect(() => {
+    if (!editor || !focusOnMount) return;
+    editor.commands.focus('end');
+    onEditorFocused?.(chapter.id);
+  }, [editor, focusOnMount, chapter.id, onEditorFocused]);
 
   const statusSelector = (
     <label className={`chapter-status-selector ${chapter.status}`}>
