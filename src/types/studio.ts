@@ -25,6 +25,7 @@ export interface Chapter {
 
 export interface ReviewComment {
   id: string;
+  chapterId: string;
   author: string;
   initials: string;
   location: string;

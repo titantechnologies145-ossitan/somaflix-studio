@@ -102,7 +102,7 @@ button { color: inherit; cursor: pointer; }
 .canvas-heading-actions { display: flex; gap: 7px; }
 .canvas-heading-actions button { width: 34px; height: 32px; border: 1px solid var(--studio-line); border-radius: 8px; background: var(--studio-panel-2); color: var(--studio-muted); }
 .editor-toolbar { display: flex; align-items: center; gap: 4px; max-width: 800px; margin: 0 auto 13px; padding: 6px; border: 1px solid var(--studio-line); border-radius: 10px; background: #100b18cc; box-shadow: 0 10px 24px #0003; }
-.editor-toolbar button, .editor-toolbar select { height: 30px; border: 0; border-radius: 6px; padding: 0 8px; background: transparent; color: var(--studio-muted); font-size: 12px; }
+.editor-toolbar button, .editor-toolbar select { height: 30px; border: 0; border-radius: 6px; padding: 0 8px; background: transparent; color: #c4b4d1; font-size: 12px; }
 .editor-toolbar button:hover, .editor-toolbar select:hover { background: var(--studio-panel-3); color: #fff; }
 .editor-toolbar button:disabled { cursor: not-allowed; opacity: .38; }
 .editor-toolbar button.is-active { background: #351850; color: #f2dcff; }
@@ -152,6 +152,10 @@ button { color: inherit; cursor: pointer; }
 .comment-list { padding: 0 15px 24px; }
 .review-filter-row { display: flex; justify-content: space-between; align-items: center; margin: 0 2px 10px; color: var(--studio-muted); font-size: 11px; }
 .review-filter-row button { border: 0; background: transparent; color: var(--studio-purple); font-size: 11px; }
+.comment-scope-toggle { display: inline-flex; gap: 3px; margin-bottom: 10px; padding: 3px; border: 1px solid var(--studio-line); border-radius: 8px; background: #0a0710; }
+.comment-scope-toggle button { border: 0; border-radius: 5px; padding: 5px 8px; background: transparent; color: var(--studio-faint); font-size: 10px; }
+.comment-scope-toggle button.active { background: var(--studio-panel-3); color: #f2dcff; }
+.empty-comments { margin: 18px 2px; color: var(--studio-faint); font-size: 11px; line-height: 1.5; }
 .review-comment { margin-bottom: 10px; padding: 13px; border: 1px solid var(--studio-line); border-radius: 11px; background: #160f20; }
 .review-comment.resolved { opacity: .66; }
 .comment-author { display: flex; align-items: center; gap: 8px; }

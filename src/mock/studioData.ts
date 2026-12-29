@@ -54,6 +54,7 @@ export const mockChapters: Chapter[] = [
 export const mockComments: ReviewComment[] = [
   {
     id: 'comment-1',
+    chapterId: 'chapter-1',
     author: 'Maya Okafor',
     initials: 'MO',
     location: 'The first spark · paragraph 3',
@@ -63,6 +64,7 @@ export const mockComments: ReviewComment[] = [
   },
   {
     id: 'comment-2',
+    chapterId: 'chapter-1',
     author: 'You',
     initials: 'YO',
     location: 'The first spark · paragraph 1',

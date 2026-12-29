@@ -120,8 +120,9 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
     <main className="studio-canvas">
       <div className="canvas-heading">
         <div>
+          <span className="studio-overline">Editor canvas</span>
           <div className="canvas-breadcrumb"><span>{chapter.section === 'body' ? 'Body' : chapter.section.replace('-', ' ')}</span><b>›</b><span>{chapter.title}</span></div>
-          <h1>{chapter.title}</h1>
+          <h1>Chapter workspace</h1>
         </div>
         <div className="canvas-heading-actions"><button type="button" aria-label="Typography settings">Aa</button><button type="button" aria-label="More editor options">•••</button></div>
       </div>
