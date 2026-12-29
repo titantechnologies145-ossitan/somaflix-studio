@@ -10,6 +10,7 @@ interface TopBarProps {
   onModeChange: (mode: StudioMode) => void;
   saveStatus: SaveStatus;
   isExporting: boolean;
+  exportLabel: string | null;
   exportError: string | null;
   syncState: 'local' | 'offline' | 'syncing' | 'synced' | 'conflict';
   onExportEpub: () => void;
@@ -18,7 +19,7 @@ interface TopBarProps {
   storageMode: 'local' | 'cloud';
 }
 
-export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange, saveStatus, isExporting, exportError, onExportEpub, onExportDocx, onPrintPdf, storageMode, syncState }: TopBarProps) {
+export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange, saveStatus, isExporting, exportLabel, exportError, onExportEpub, onExportDocx, onPrintPdf, storageMode, syncState }: TopBarProps) {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const statusLabel = storageMode === 'cloud'
     ? syncState === 'offline' ? 'Offline — cached locally' : syncState === 'syncing' ? 'Syncing queued changes...' : syncState === 'conflict' ? 'Conflict — review needed' : 'Synced to cloud'
@@ -44,7 +45,7 @@ export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange,
         <button className={mode === 'preview' ? 'active' : ''} onClick={() => onModeChange('preview')} type="button">Preview</button>
       </div>
       <div className="studio-export-menu">
-        <button className="studio-export-button" disabled={isExporting} onClick={() => setExportMenuOpen((open) => !open)} type="button" aria-expanded={exportMenuOpen} aria-haspopup="menu">{isExporting ? 'Exporting…' : 'Export'} <span aria-hidden="true">⌄</span></button>
+        <button className="studio-export-button" disabled={isExporting} onClick={() => setExportMenuOpen((open) => !open)} type="button" aria-expanded={exportMenuOpen} aria-haspopup="menu" aria-busy={isExporting} aria-live="polite">{exportLabel ?? 'Export'} <span aria-hidden="true">⌄</span></button>
         {exportMenuOpen && !isExporting && (
           <div className="studio-export-dropdown" role="menu">
             <button onClick={() => { setExportMenuOpen(false); onExportEpub(); }} type="button" role="menuitem">Export EPUB 3 <small>Reflowable e-book</small></button>

@@ -43,9 +43,6 @@ import {
   type SaveStatus,
 } from './lib/studioPersistence';
 import { supabase } from './lib/supabase';
-import { createEpub, downloadEpub } from './export/epub';
-import { createDocx, downloadDocx } from './export/docx';
-import { printBook } from './export/pdf';
 import { deleteStudioImage, listStudioImages, mergeStudioMediaAssets } from './lib/storage';
 import {
   cacheBookDraft,
@@ -127,7 +124,8 @@ export default function App() {
   const [reviewPanel, setReviewPanel] = useState<ReviewPanel>('comments');
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(cloudMode ? 'saving' : 'saved');
-  const [isExporting, setIsExporting] = useState(false);
+  const [exportLabel, setExportLabel] = useState<string | null>(null);
+  const isExporting = exportLabel !== null;
   const [exportError, setExportError] = useState<string | null>(null);
   const cloudLoadStartedFor = useRef<string | null>(null);
   const skipNextCloudSave = useRef(false);
@@ -797,45 +795,48 @@ export default function App() {
 
   const exportBook = async () => {
     setExportError(null);
-    setIsExporting(true);
+    setExportLabel('Preparing EPUB…');
     try {
+      const { createEpub, downloadEpub } = await import('./export/epub');
       const epub = await createEpub({ title: bookTitle, author: bookAuthor, language: publishMetadata.language, chapters });
       downloadEpub(epub, bookTitle);
     } catch {
       setExportError('Could not create the EPUB. Please try again.');
     } finally {
-      setIsExporting(false);
+      setExportLabel(null);
     }
   };
 
   const exportDocxBook = async () => {
     setExportError(null);
-    setIsExporting(true);
+    setExportLabel('Preparing DOCX…');
     try {
+      const { createDocx, downloadDocx } = await import('./export/docx');
       const docx = await createDocx({ title: bookTitle, author: bookAuthor, chapters });
       downloadDocx(docx, bookTitle);
     } catch {
       setExportError('Could not create the DOCX. Please try again.');
     } finally {
-      setIsExporting(false);
+      setExportLabel(null);
     }
   };
 
   const printPdfBook = async () => {
     setExportError(null);
-    setIsExporting(true);
+    setExportLabel('Preparing PDF…');
     try {
+      const { printBook } = await import('./export/pdf');
       printBook({ title: bookTitle, author: bookAuthor, language: publishMetadata.language, chapters });
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Could not open print preview.');
     } finally {
-      setIsExporting(false);
+      setExportLabel(null);
     }
   };
 
   return (
     <div className="studio-app">
-      <TopBar bookTitle={bookTitle} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} syncState={syncState} isExporting={isExporting} exportError={exportError} onExportEpub={exportBook} onExportDocx={exportDocxBook} onPrintPdf={printPdfBook} storageMode={cloudMode ? 'cloud' : 'local'} />
+      <TopBar bookTitle={bookTitle} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} syncState={syncState} isExporting={isExporting} exportLabel={exportLabel} exportError={exportError} onExportEpub={exportBook} onExportDocx={exportDocxBook} onPrintPdf={printPdfBook} storageMode={cloudMode ? 'cloud' : 'local'} />
       {cloudError && <div className="studio-cloud-alert" role="status">Cloud sync issue: {cloudError}</div>}
       {chapterConflict && <ConflictPrompt chapterTitle={chapterConflict.remote.title} onKeepLocal={keepLocalConflictDraft} onLoadCloud={loadCloudConflictVersion} onSaveSnapshot={saveCloudConflictSnapshot} />}
       <div className={`studio-workspace ${rightCollapsed ? 'right-collapsed' : ''}`}>
