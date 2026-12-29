@@ -5,11 +5,15 @@ import { ReviewSidebar } from './components/ReviewSidebar';
 import { TopBar } from './components/TopBar';
 import { mockChapters, mockComments } from './mock/studioData';
 import type { JSONContent } from '@tiptap/core';
-import type { BinderSection, ReviewComment, ReviewPanel, StudioMode } from './types/studio';
+import type { BinderSection, ChapterSnapshot, ChapterStatus, ReviewComment, ReviewPanel, StudioMode } from './types/studio';
 import { ObjectUrlRegistry } from './editor/objectUrlRegistry';
 import {
   createCloudComment,
+  createCloudChapterSnapshot,
+  createLocalChapterSnapshot,
+  loadCloudChapterSnapshots,
   loadCloudStudioState,
+  loadLocalChapterSnapshots,
   loadStudioState,
   saveCloudStudioState,
   saveStudioState,
@@ -33,12 +37,14 @@ export default function App() {
   const [bookTitle, setBookTitle] = useState(initialState.bookTitle);
   const [chapters, setChapters] = useState(initialState.chapters);
   const [comments, setComments] = useState<ReviewComment[]>(cloudMode ? [] : mockComments);
+  const [snapshots, setSnapshots] = useState<ChapterSnapshot[]>([]);
   const [cloudContext, setCloudContext] = useState<CloudStudioContext | null>(null);
   const [ownerName, setOwnerName] = useState('You');
   const [cloudReady, setCloudReady] = useState(!cloudMode);
   const [cloudError, setCloudError] = useState<string | null>(null);
   const objectUrls = useRef(new ObjectUrlRegistry());
   const [activeChapterId, setActiveChapterId] = useState(initialState.activeChapterId);
+  const [editorRevision, setEditorRevision] = useState(0);
   const [mode, setMode] = useState<StudioMode>('editor');
   const [reviewPanel, setReviewPanel] = useState<ReviewPanel>('comments');
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -84,6 +90,7 @@ export default function App() {
         skipNextCloudSave.current = true;
         setBookTitle(snapshot.bookTitle);
         setChapters(snapshot.chapters);
+        setEditorRevision((revision) => revision + 1);
         setComments(snapshot.comments);
         setCloudContext(snapshot.context);
         setActiveChapterId((currentId) => snapshot.chapters.some((chapter) => chapter.id === currentId) ? currentId : snapshot.chapters[0]?.id ?? currentId);
@@ -154,9 +161,33 @@ export default function App() {
     };
   }, [activeChapterId, bookTitle, chapters, cloudMode]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const loadSnapshots = async () => {
+      if (cloudMode && cloudContext && cloudReady) {
+        try {
+          const loaded = await loadCloudChapterSnapshots(cloudContext, activeChapter.id);
+          if (!cancelled) setSnapshots(loaded);
+        } catch (error) {
+          if (!cancelled) setCloudError(error instanceof Error ? error.message : 'Could not load chapter snapshots.');
+        }
+        return;
+      }
+      setSnapshots(loadLocalChapterSnapshots(activeChapter.id));
+    };
+    void loadSnapshots();
+    return () => { cancelled = true; };
+  }, [activeChapter.id, cloudContext, cloudMode, cloudReady]);
+
   const updateChapterDocument = (chapterId: string, content: JSONContent, wordCount: number) => {
     setChapters((currentChapters) => currentChapters.map((chapter) => (
       chapter.id === chapterId ? { ...chapter, content, wordCount } : chapter
+    )));
+  };
+
+  const updateChapterStatus = (chapterId: string, status: ChapterStatus) => {
+    setChapters((currentChapters) => currentChapters.map((chapter) => (
+      chapter.id === chapterId ? { ...chapter, status } : chapter
     )));
   };
 
@@ -217,6 +248,33 @@ export default function App() {
     setComments((current) => current.map((item) => item.id === commentId ? { ...item, resolved } : item));
   };
 
+  const saveSnapshot = async (label: string) => {
+    const chapter = chapters.find((item) => item.id === activeChapter.id);
+    if (!chapter) throw new Error('Chapter not found.');
+    setSaveStatus('saving');
+    const snapshot = cloudMode && cloudContext
+      ? await createCloudChapterSnapshot(cloudContext, chapter, label)
+      : createLocalChapterSnapshot(chapter, label);
+    setSnapshots((current) => [snapshot, ...current]);
+    setSaveStatus('saved');
+  };
+
+  const restoreSnapshot = async (snapshot: ChapterSnapshot) => {
+    const currentChapter = chapters.find((item) => item.id === snapshot.chapterId);
+    if (!currentChapter) throw new Error('Chapter not found.');
+    // Keep a safety point before every restore. This protects edits made after
+    // the last debounce or edits that were not yet synced when restore starts.
+    const safetyLabel = `Auto-safety before restoring ${snapshot.label}`;
+    const safetySnapshot = cloudMode && cloudContext
+      ? await createCloudChapterSnapshot(cloudContext, currentChapter, safetyLabel)
+      : createLocalChapterSnapshot(currentChapter, safetyLabel);
+    setSnapshots((current) => [safetySnapshot, ...current]);
+    setChapters((current) => current.map((chapter) => chapter.id === snapshot.chapterId
+      ? { ...chapter, content: snapshot.content, wordCount: snapshot.wordCount }
+      : chapter));
+    setEditorRevision((revision) => revision + 1);
+  };
+
   const exportBook = async () => {
     setExportError(null);
     setIsExporting(true);
@@ -236,11 +294,11 @@ export default function App() {
       {cloudError && <div className="studio-cloud-alert" role="status">Cloud sync issue: {cloudError}</div>}
       <div className={`studio-workspace ${rightCollapsed ? 'right-collapsed' : ''}`}>
         <ChapterBinder chapters={chapters} activeChapterId={activeChapter.id} onSelect={(chapter) => setActiveChapterId(chapter.id)} onReorder={reorderChapter} />
-        <EditorCanvas key={activeChapter.id} chapter={activeChapter} mode={mode} ownerId={cloudContext?.ownerId} onDocumentChange={updateChapterDocument} />
+        <EditorCanvas key={`${activeChapter.id}-${editorRevision}`} chapter={activeChapter} mode={mode} ownerId={cloudContext?.ownerId} onDocumentChange={updateChapterDocument} onStatusChange={updateChapterStatus} />
         {rightCollapsed ? (
           <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar">←<span>Review</span></button>
         ) : (
-          <ReviewSidebar chapter={activeChapter} panel={reviewPanel} comments={comments} onPanelChange={setReviewPanel} onCollapse={() => setRightCollapsed(true)} onAddComment={addComment} onResolveComment={resolveComment} />
+          <ReviewSidebar chapter={activeChapter} panel={reviewPanel} comments={comments} snapshots={snapshots} onPanelChange={setReviewPanel} onCollapse={() => setRightCollapsed(true)} onAddComment={addComment} onResolveComment={resolveComment} onSaveSnapshot={saveSnapshot} onRestoreSnapshot={restoreSnapshot} />
         )}
       </div>
     </div>

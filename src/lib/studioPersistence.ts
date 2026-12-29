@@ -1,9 +1,10 @@
 import type { JSONContent } from '@tiptap/core';
-import type { Chapter, BinderSection, ReviewComment } from '../types/studio';
+import type { Chapter, BinderSection, ChapterSnapshot, ChapterStatus, ReviewComment } from '../types/studio';
 import { refreshStudioImageUrls } from './storage';
 import { supabase } from './supabase';
 
 export const STUDIO_STATE_KEY = 'somaflix-studio:the-art-of-beginning:v1';
+export const STUDIO_SNAPSHOTS_KEY = `${STUDIO_STATE_KEY}:snapshots`;
 
 export type SaveStatus = 'saving' | 'saved' | 'error';
 
@@ -58,6 +59,12 @@ function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+export function normalizeChapterStatus(value: unknown): ChapterStatus {
+  if (value === 'locked' || value === 'Locked') return 'locked';
+  if (value === 'under_review' || value === 'In review') return 'under_review';
+  return 'draft';
+}
+
 function isChapter(value: unknown): value is Chapter {
   if (!value || typeof value !== 'object') return false;
   const chapter = value as Partial<Chapter>;
@@ -102,6 +109,7 @@ function chapterRowsForInsert(bookId: string, chapters: Chapter[]) {
       section,
       title: chapter.title,
       sort_order: positions[section]++,
+      status: normalizeChapterStatus(chapter.status),
       content: cloneJson(chapter.content),
       word_count: chapter.wordCount,
     };
@@ -115,7 +123,22 @@ function mapChapterRow(row: Record<string, unknown>, content: JSONContent): Chap
     section: fromDbSection(row.section),
     content,
     wordCount: Number(row.word_count ?? 0),
-    status: 'Draft',
+    status: normalizeChapterStatus(row.status),
+  };
+}
+
+async function mapSnapshotRow(row: Record<string, unknown>): Promise<ChapterSnapshot> {
+  const rawContent = (row.content && typeof row.content === 'object'
+    ? row.content
+    : { type: 'doc', content: [] }) as JSONContent;
+  return {
+    id: String(row.id),
+    bookId: String(row.book_id),
+    chapterId: String(row.chapter_id),
+    label: String(row.label ?? 'Snapshot'),
+    content: await refreshStudioImageUrls(rawContent),
+    wordCount: Number(row.word_count ?? 0),
+    createdAt: String(row.created_at ?? new Date().toISOString()),
   };
 }
 
@@ -139,7 +162,7 @@ async function insertStarterChapters(bookId: string, chapters: Chapter[]) {
   const { data, error } = await supabase
     .from('studio_chapters')
     .insert(chapterRowsForInsert(bookId, chapters))
-    .select('id, book_id, section, title, sort_order, content, word_count');
+    .select('id, book_id, section, title, sort_order, status, content, word_count');
   if (error) throw error;
   return data ?? [];
 }
@@ -170,7 +193,7 @@ export async function loadCloudStudioState(ownerId: string, fallback: CloudStudi
   const bookId = String(book.id);
   const { data: chapterRows, error: chapterError } = await supabase
     .from('studio_chapters')
-    .select('id, book_id, section, title, sort_order, content, word_count')
+    .select('id, book_id, section, title, sort_order, status, content, word_count')
     .eq('book_id', bookId)
     .order('section', { ascending: true })
     .order('sort_order', { ascending: true });
@@ -223,6 +246,7 @@ export async function saveCloudStudioState(context: CloudStudioContext, bookTitl
         section,
         title: chapter.title,
         sort_order: positions[section]++,
+        status: normalizeChapterStatus(chapter.status),
         content: cloneJson(chapter.content),
         word_count: chapter.wordCount,
         updated_at: now,
@@ -231,6 +255,72 @@ export async function saveCloudStudioState(context: CloudStudioContext, bookTitl
       .eq('book_id', context.bookId);
     if (error) throw error;
   }
+}
+
+export async function loadCloudChapterSnapshots(context: CloudStudioContext, chapterId: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('studio_chapter_snapshots')
+    .select('id, book_id, chapter_id, owner_id, label, content, word_count, created_at')
+    .eq('book_id', context.bookId)
+    .eq('chapter_id', chapterId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return Promise.all((data ?? []).map((row) => mapSnapshotRow(row as Record<string, unknown>)));
+}
+
+export async function createCloudChapterSnapshot(context: CloudStudioContext, chapter: Chapter, label: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('studio_chapter_snapshots')
+    .insert({
+      book_id: context.bookId,
+      chapter_id: chapter.id,
+      owner_id: context.ownerId,
+      label: label.trim() || 'Snapshot',
+      content: cloneJson(chapter.content),
+      word_count: chapter.wordCount,
+    })
+    .select('id, book_id, chapter_id, owner_id, label, content, word_count, created_at')
+    .single();
+  if (error) throw error;
+  return mapSnapshotRow(data as Record<string, unknown>);
+}
+
+function readLocalSnapshots(): ChapterSnapshot[] {
+  try {
+    const raw = window.localStorage.getItem(STUDIO_SNAPSHOTS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((snapshot): snapshot is ChapterSnapshot => Boolean(snapshot) && typeof snapshot === 'object' && typeof (snapshot as ChapterSnapshot).id === 'string' && typeof (snapshot as ChapterSnapshot).chapterId === 'string');
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalSnapshots(snapshots: ChapterSnapshot[]) {
+  window.localStorage.setItem(STUDIO_SNAPSHOTS_KEY, JSON.stringify(snapshots));
+}
+
+export function loadLocalChapterSnapshots(chapterId: string) {
+  return readLocalSnapshots()
+    .filter((snapshot) => snapshot.chapterId === chapterId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export function createLocalChapterSnapshot(chapter: Chapter, label: string): ChapterSnapshot {
+  const snapshot: ChapterSnapshot = {
+    id: globalThis.crypto?.randomUUID?.() ?? `local-snapshot-${Date.now()}`,
+    bookId: 'local-book',
+    chapterId: chapter.id,
+    label: label.trim() || 'Snapshot',
+    content: cloneJson(chapter.content),
+    wordCount: chapter.wordCount,
+    createdAt: new Date().toISOString(),
+  };
+  writeLocalSnapshots([...readLocalSnapshots(), snapshot]);
+  return snapshot;
 }
 
 export async function createCloudComment(context: CloudStudioContext, chapterId: string, authorName: string, body: string, chapterTitle: string) {
@@ -275,7 +365,7 @@ export function loadStudioState(fallback: StudioStateFallback): PersistedStudioS
     return {
       version: 1,
       bookTitle: typeof saved.bookTitle === 'string' ? saved.bookTitle : fallback.bookTitle,
-      chapters: saved.chapters,
+      chapters: saved.chapters.map((chapter) => ({ ...chapter, status: normalizeChapterStatus(chapter.status) })),
       activeChapterId,
       savedAt: typeof saved.savedAt === 'string' ? saved.savedAt : new Date().toISOString(),
     };

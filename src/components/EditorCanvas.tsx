@@ -5,7 +5,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Typography from '@tiptap/extension-typography';
 import { Slice } from '@tiptap/pm/model';
 import type { JSONContent } from '@tiptap/core';
-import type { Chapter, StudioMode } from '../types/studio';
+import type { Chapter, ChapterStatus, StudioMode } from '../types/studio';
 import { countDocumentWords } from '../editor/document';
 import { normalizePastedText, sanitizePastedHtml } from '../editor/pasteScrubber';
 import { studioExtensions } from '../editor/extensions';
@@ -16,6 +16,7 @@ interface EditorCanvasProps {
   chapter: Chapter;
   mode: StudioMode;
   onDocumentChange: (chapterId: string, content: JSONContent, wordCount: number) => void;
+  onStatusChange: (chapterId: string, status: ChapterStatus) => void;
   ownerId?: string;
 }
 
@@ -37,9 +38,10 @@ function ToolbarButton({
   );
 }
 
-export function EditorCanvas({ chapter, mode, onDocumentChange, ownerId }: EditorCanvasProps) {
+export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, ownerId }: EditorCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [imageError, setImageError] = useState<string | null>(null);
+  const editable = chapter.status !== 'locked';
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -57,6 +59,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, ownerId }: Edito
       transformPastedText: (text) => normalizePastedText(text),
       transformPasted: (slice) => slice.openStart || slice.openEnd ? new Slice(slice.content, 0, 0) : slice,
       handlePaste: (view, event) => {
+        if (!editable) return false;
         const files = imageFilesFromDataTransfer(event.clipboardData);
         if (!files.length) return false;
         event.preventDefault();
@@ -64,6 +67,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, ownerId }: Edito
         return true;
       },
       handleDrop: (view, event) => {
+        if (!editable) return false;
         const files = imageFilesFromDataTransfer(event.dataTransfer);
         if (!files.length) return false;
         event.preventDefault();
@@ -84,14 +88,26 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, ownerId }: Edito
       const content = currentEditor.getJSON();
       onDocumentChange(chapter.id, content, countDocumentWords(content));
     },
-  }, [chapter.id, ownerId]);
+    editable,
+  }, [chapter.id, chapter.status, editable, ownerId]);
+
+  const statusSelector = (
+    <label className={`chapter-status-selector ${chapter.status}`}>
+      <span>Status</span>
+      <select aria-label="Chapter status" value={chapter.status} onChange={(event) => onStatusChange(chapter.id, event.currentTarget.value as ChapterStatus)}>
+        <option value="draft">Draft</option>
+        <option value="under_review">Under Review</option>
+        <option value="locked">Locked</option>
+      </select>
+    </label>
+  );
 
   if (mode === 'preview') {
     return (
       <main className="studio-canvas studio-canvas-preview">
         <div className="canvas-heading">
           <div><span className="studio-overline">Live device preview</span><h1>{chapter.title}</h1></div>
-          <span className="canvas-badge">Reader view</span>
+          <div className="canvas-heading-actions">{statusSelector}<span className="canvas-badge">Reader view</span></div>
         </div>
         <DevicePreview chapter={chapter} />
       </main>
@@ -129,12 +145,13 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, ownerId }: Edito
           <div className="canvas-breadcrumb"><span>{chapter.section === 'body' ? 'Body' : chapter.section.replace('-', ' ')}</span><b>›</b><span>{chapter.title}</span></div>
           <h1>Chapter workspace</h1>
         </div>
-        <div className="canvas-heading-actions"><button type="button" aria-label="Typography settings">Aa</button><button type="button" aria-label="More editor options">•••</button></div>
+        <div className="canvas-heading-actions">{statusSelector}<button type="button" aria-label="Typography settings">Aa</button><button type="button" aria-label="More editor options">•••</button></div>
       </div>
       <div className="editor-toolbar" aria-label="Formatting toolbar">
         <select
           aria-label="Text style"
           value={blockType}
+          disabled={!editable}
           onChange={(event) => {
             const value = event.currentTarget.value;
             if (value === 'paragraph') {
@@ -149,22 +166,23 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, ownerId }: Edito
           <option value="heading-2">Heading 2</option>
         </select>
         <span className="toolbar-divider" />
-        <ToolbarButton label={<b>B</b>} active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()} />
-        <ToolbarButton label={<i>I</i>} active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()} />
+        <ToolbarButton disabled={!editable} label={<b>B</b>} active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()} />
+        <ToolbarButton disabled={!editable} label={<i>I</i>} active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()} />
         <span className="toolbar-divider" />
-        <ToolbarButton label="❝" active={editor.isActive('blockquote')} onClick={() => editor.chain().focus().toggleBlockquote().run()} />
-        <ToolbarButton label="•☷" active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()} />
-        <ToolbarButton label="1☷" active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()} />
+        <ToolbarButton disabled={!editable} label="❝" active={editor.isActive('blockquote')} onClick={() => editor.chain().focus().toggleBlockquote().run()} />
+        <ToolbarButton disabled={!editable} label="•☷" active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()} />
+        <ToolbarButton disabled={!editable} label="1☷" active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()} />
         <span className="toolbar-divider" />
-        <ToolbarButton label="↶" disabled={!editor.can().chain().focus().undo().run()} onClick={() => editor.chain().focus().undo().run()} />
-        <ToolbarButton label="↷" disabled={!editor.can().chain().focus().redo().run()} onClick={() => editor.chain().focus().redo().run()} />
+        <ToolbarButton label="↶" disabled={!editable || !editor.can().chain().focus().undo().run()} onClick={() => editor.chain().focus().undo().run()} />
+        <ToolbarButton label="↷" disabled={!editable || !editor.can().chain().focus().redo().run()} onClick={() => editor.chain().focus().redo().run()} />
         <span className="toolbar-divider" />
-        <button className="image-insert-button" type="button" onClick={() => fileInputRef.current?.click()}><span aria-hidden="true">▧</span> Image</button>
+        <button className="image-insert-button" disabled={!editable} type="button" onClick={() => fileInputRef.current?.click()}><span aria-hidden="true">▧</span> Image</button>
         <input ref={fileInputRef} className="image-file-input" type="file" accept="image/*" multiple onChange={handleFileSelection} />
         <span className="toolbar-divider" />
         <button className="suggesting-active" disabled type="button" title="Track Changes will be added in the collaboration phase"><span className="suggest-dot" /> Suggesting</button>
       </div>
       <EditorContent editor={editor} className="editor-page" />
+      {!editable && <p className="editor-lock-note" role="status">This chapter is locked. Unlock it to edit; reading, comments and export remain available.</p>}
       {imageError && <p className="editor-inline-error" role="alert">{imageError}</p>}
       <div className="editor-footer"><span>⌘ Enter to insert a scene break</span><span>Autosave is ready</span></div>
     </main>

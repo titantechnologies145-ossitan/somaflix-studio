@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import type { Chapter, ReviewComment, ReviewPanel } from '../types/studio';
+import type { Chapter, ChapterSnapshot, ReviewComment, ReviewPanel } from '../types/studio';
 import { DevicePreview } from './DevicePreview';
 
 interface ReviewSidebarProps {
@@ -10,15 +10,22 @@ interface ReviewSidebarProps {
   onCollapse: () => void;
   onAddComment: (chapterId: string, body: string) => Promise<void>;
   onResolveComment: (commentId: string, resolved: boolean) => Promise<void>;
+  snapshots: ChapterSnapshot[];
+  onSaveSnapshot: (label: string) => Promise<void>;
+  onRestoreSnapshot: (snapshot: ChapterSnapshot) => Promise<void>;
 }
 
-export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment }: ReviewSidebarProps) {
+export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, snapshots, onSaveSnapshot, onRestoreSnapshot }: ReviewSidebarProps) {
   const [commentScope, setCommentScope] = useState<'chapter' | 'all'>('chapter');
   const [isAddingComment, setIsAddingComment] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentBusy, setCommentBusy] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [busyCommentId, setBusyCommentId] = useState<string | null>(null);
+  const [snapshotLabel, setSnapshotLabel] = useState('');
+  const [snapshotBusy, setSnapshotBusy] = useState(false);
+  const [restoringSnapshotId, setRestoringSnapshotId] = useState<string | null>(null);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const visibleComments = useMemo(
     () => commentScope === 'all' ? comments : comments.filter((comment) => comment.chapterId === chapter.id),
     [chapter.id, commentScope, comments],
@@ -50,6 +57,31 @@ export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onColla
       setCommentError(error instanceof Error ? error.message : 'Could not update this comment.');
     } finally {
       setBusyCommentId(null);
+    }
+  };
+
+  const saveSnapshot = async () => {
+    setSnapshotBusy(true);
+    setSnapshotError(null);
+    try {
+      await onSaveSnapshot(snapshotLabel);
+      setSnapshotLabel('');
+    } catch (error) {
+      setSnapshotError(error instanceof Error ? error.message : 'Could not save this snapshot.');
+    } finally {
+      setSnapshotBusy(false);
+    }
+  };
+
+  const restoreSnapshot = async (snapshot: ChapterSnapshot) => {
+    setRestoringSnapshotId(snapshot.id);
+    setSnapshotError(null);
+    try {
+      await onRestoreSnapshot(snapshot);
+    } catch (error) {
+      setSnapshotError(error instanceof Error ? error.message : 'Could not restore this snapshot.');
+    } finally {
+      setRestoringSnapshotId(null);
     }
   };
 
@@ -87,6 +119,20 @@ export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onColla
           ) : (
             <button className="add-comment-button" onClick={() => { setCommentError(null); setIsAddingComment(true); }} type="button">＋ Add comment</button>
           )}
+          <section className="snapshot-panel" aria-label="Chapter snapshots">
+            <div className="snapshot-heading"><div><span className="studio-overline">Version history</span><strong>Snapshots</strong></div><span>{snapshots.length}</span></div>
+            <div className="snapshot-composer">
+              <input aria-label="Snapshot label" onChange={(event) => setSnapshotLabel(event.currentTarget.value)} placeholder="Optional label" value={snapshotLabel} />
+              <button disabled={snapshotBusy} onClick={() => void saveSnapshot()} type="button">{snapshotBusy ? 'Saving...' : 'Save snapshot'}</button>
+            </div>
+            {snapshotError && <p className="comment-error" role="alert">{snapshotError}</p>}
+            {snapshots.length ? snapshots.map((snapshot) => (
+              <article className="snapshot-row" key={snapshot.id}>
+                <div><strong>{snapshot.label}</strong><small>{new Date(snapshot.createdAt).toLocaleString()} · {snapshot.wordCount.toLocaleString()} words</small></div>
+                <button disabled={restoringSnapshotId === snapshot.id} onClick={() => void restoreSnapshot(snapshot)} type="button">{restoringSnapshotId === snapshot.id ? 'Restoring...' : 'Restore'}</button>
+              </article>
+            )) : <p className="empty-comments">No snapshots for this chapter yet.</p>}
+          </section>
         </div>
       ) : (
         <DevicePreview chapter={chapter} compact />

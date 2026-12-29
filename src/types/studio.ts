@@ -5,6 +5,7 @@ export type StudioMode = 'editor' | 'preview';
 export type ReviewPanel = 'comments' | 'preview';
 export type ImageAlignment = 'left' | 'center' | 'right';
 export type ImageWidth = '50%' | '75%' | '100%';
+export type ChapterStatus = 'draft' | 'under_review' | 'locked';
 
 export interface ImageFigureAttrs {
   src: string;
@@ -22,7 +23,17 @@ export interface Chapter {
   section: BinderSection;
   content: JSONContent;
   wordCount: number;
-  status: 'Draft' | 'In review' | 'Ready';
+  status: ChapterStatus;
+}
+
+export interface ChapterSnapshot {
+  id: string;
+  bookId: string;
+  chapterId: string;
+  label: string;
+  content: JSONContent;
+  wordCount: number;
+  createdAt: string;
 }
 
 export interface ReviewComment {

@@ -22,11 +22,30 @@ create table if not exists public.studio_chapters (
   section text not null check (section in ('front', 'body', 'back')),
   title text not null,
   sort_order integer not null default 0,
+  status text not null default 'draft' check (status in ('draft', 'under_review', 'locked')),
   content jsonb not null default '{"type":"doc","content":[]}'::jsonb,
   word_count integer not null default 0 check (word_count >= 0),
   updated_at timestamptz not null default timezone('utc', now()),
   unique (book_id, id)
 );
+
+-- Safe upgrade for Studio projects that already created studio_chapters before
+-- chapter locks were introduced.
+alter table public.studio_chapters
+  add column if not exists status text not null default 'draft';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.studio_chapters'::regclass
+      and conname = 'studio_chapters_status_check'
+  ) then
+    alter table public.studio_chapters
+      add constraint studio_chapters_status_check
+      check (status in ('draft', 'under_review', 'locked'));
+  end if;
+end $$;
 
 create index if not exists studio_chapters_book_order_idx on public.studio_chapters (book_id, section, sort_order);
 
@@ -42,6 +61,21 @@ create table if not exists public.studio_comments (
 );
 
 create index if not exists studio_comments_chapter_created_idx on public.studio_comments (chapter_id, created_at);
+
+create table if not exists public.studio_chapter_snapshots (
+  id uuid primary key default gen_random_uuid(),
+  book_id uuid not null references public.studio_books(id) on delete cascade,
+  chapter_id uuid not null,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  label text not null default 'Snapshot',
+  content jsonb not null default '{"type":"doc","content":[]}'::jsonb,
+  word_count integer not null default 0 check (word_count >= 0),
+  created_at timestamptz not null default timezone('utc', now()),
+  foreign key (chapter_id, book_id) references public.studio_chapters(id, book_id) on delete cascade
+);
+
+create index if not exists studio_chapter_snapshots_chapter_created_idx
+  on public.studio_chapter_snapshots (chapter_id, created_at desc);
 
 create or replace function public.studio_set_updated_at()
 returns trigger
@@ -66,6 +100,7 @@ for each row execute function public.studio_set_updated_at();
 alter table public.studio_books enable row level security;
 alter table public.studio_chapters enable row level security;
 alter table public.studio_comments enable row level security;
+alter table public.studio_chapter_snapshots enable row level security;
 
 drop policy if exists "Studio owners can read books" on public.studio_books;
 create policy "Studio owners can read books"
@@ -159,6 +194,25 @@ using (exists (
   select 1 from public.studio_books
   where public.studio_books.id = studio_comments.book_id and public.studio_books.owner_id = auth.uid()
 ));
+
+drop policy if exists "Studio owners can read chapter snapshots" on public.studio_chapter_snapshots;
+create policy "Studio owners can read chapter snapshots"
+on public.studio_chapter_snapshots for select to authenticated
+using (owner_id = auth.uid());
+
+drop policy if exists "Studio owners can create chapter snapshots" on public.studio_chapter_snapshots;
+create policy "Studio owners can create chapter snapshots"
+on public.studio_chapter_snapshots for insert to authenticated
+with check (owner_id = auth.uid() and exists (
+  select 1 from public.studio_books
+  where public.studio_books.id = studio_chapter_snapshots.book_id
+    and public.studio_books.owner_id = auth.uid()
+));
+
+drop policy if exists "Studio owners can delete chapter snapshots" on public.studio_chapter_snapshots;
+create policy "Studio owners can delete chapter snapshots"
+on public.studio_chapter_snapshots for delete to authenticated
+using (owner_id = auth.uid());
 
 -- Private bucket. Store objects as <auth.uid()>/<uuid>-<filename>.
 insert into storage.buckets (id, name, public)

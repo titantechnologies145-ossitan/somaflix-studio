@@ -76,7 +76,7 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder }
                 {sectionChapters.map((chapter) => (
                   <button
                     className={`binder-chapter ${chapter.id === activeChapterId ? 'active' : ''} ${chapter.id === draggedChapterId ? 'is-dragging' : ''} ${dropTarget?.section === section.id && dropTarget.index === sectionChapters.indexOf(chapter) ? 'drop-target' : ''}`}
-                    draggable
+                    draggable={chapter.status !== 'locked'}
                     key={chapter.id}
                     onClick={() => onSelect(chapter)}
                     onDragEnd={clearDragState}
@@ -88,12 +88,12 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder }
                     onDrop={(event) => handleDrop(event, section.id, sectionChapters.indexOf(chapter))}
                     type="button"
                     aria-grabbed={chapter.id === draggedChapterId}
-                    title="Drag to reorder chapter"
+                    title={chapter.status === 'locked' ? 'Locked chapter — unlock to reorder' : 'Drag to reorder chapter'}
                   >
                     <span className="binder-chapter-status" data-status={chapter.status} />
                     <span className="binder-chapter-copy">
                       <b>{chapter.title}</b>
-                      <small>{chapter.wordCount.toLocaleString()} words</small>
+                      <small>{chapter.wordCount.toLocaleString()} words · {chapter.status === 'under_review' ? 'Under review' : chapter.status === 'locked' ? 'Locked' : 'Draft'}</small>
                     </span>
                     <span className="binder-chapter-menu">⋮</span>
                   </button>

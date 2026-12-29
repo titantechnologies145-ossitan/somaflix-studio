@@ -44,11 +44,11 @@ const chapterDocuments = {
 };
 
 export const mockChapters: Chapter[] = [
-  { id: 'copyright', title: 'Copyright & dedication', section: 'front-matter', content: chapterDocuments.copyright, wordCount: countDocumentWords(chapterDocuments.copyright), status: 'Ready' },
-  { id: 'chapter-1', title: 'The first spark', section: 'body', content: chapterDocuments.chapter1, wordCount: countDocumentWords(chapterDocuments.chapter1), status: 'In review' },
-  { id: 'chapter-2', title: 'A different direction', section: 'body', content: chapterDocuments.chapter2, wordCount: countDocumentWords(chapterDocuments.chapter2), status: 'Draft' },
-  { id: 'chapter-3', title: 'What remains', section: 'body', content: chapterDocuments.chapter3, wordCount: countDocumentWords(chapterDocuments.chapter3), status: 'Draft' },
-  { id: 'about-author', title: 'About the author', section: 'back-matter', content: chapterDocuments.aboutAuthor, wordCount: countDocumentWords(chapterDocuments.aboutAuthor), status: 'Draft' },
+  { id: 'copyright', title: 'Copyright & dedication', section: 'front-matter', content: chapterDocuments.copyright, wordCount: countDocumentWords(chapterDocuments.copyright), status: 'under_review' },
+  { id: 'chapter-1', title: 'The first spark', section: 'body', content: chapterDocuments.chapter1, wordCount: countDocumentWords(chapterDocuments.chapter1), status: 'under_review' },
+  { id: 'chapter-2', title: 'A different direction', section: 'body', content: chapterDocuments.chapter2, wordCount: countDocumentWords(chapterDocuments.chapter2), status: 'draft' },
+  { id: 'chapter-3', title: 'What remains', section: 'body', content: chapterDocuments.chapter3, wordCount: countDocumentWords(chapterDocuments.chapter3), status: 'draft' },
+  { id: 'about-author', title: 'About the author', section: 'back-matter', content: chapterDocuments.aboutAuthor, wordCount: countDocumentWords(chapterDocuments.aboutAuthor), status: 'draft' },
 ];
 
 export const mockComments: ReviewComment[] = [
