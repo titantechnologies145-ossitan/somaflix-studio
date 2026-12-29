@@ -151,6 +151,16 @@ button { color: inherit; cursor: pointer; }
 .studio-binder-actions button:first-child { flex: 1; color: #e2c9f5; text-align: left; }
 .studio-binder-actions button:first-child span { color: var(--studio-purple); font-size: 15px; vertical-align: -1px; }
 .studio-binder-actions button:hover { border-color: #9d4cda; color: #fff; }
+.studio-binder-actions .binder-filter-toggle { width: 34px; min-width: 34px; height: 34px; display: grid; place-items: center; padding: 0; }
+.binder-filter-toggle svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
+.studio-binder-actions .binder-filter-toggle.active { border-color: #9d4cda; background: #271536; color: #e7c9fb; }
+.binder-filter-field { display: flex; align-items: center; gap: 4px; margin: -9px 16px 13px; padding: 3px; border: 1px solid var(--studio-line); border-radius: 8px; background: #0d0913; }
+.binder-filter-field:focus-within { border-color: #9d4cda; }
+.binder-filter-field input { width: 100%; min-width: 0; padding: 6px 7px; border: 0; outline: 0; background: transparent; color: var(--studio-ink); font-size: 10px; }
+.binder-filter-field input::placeholder { color: var(--studio-faint); }
+.binder-filter-field button { width: 25px; height: 25px; flex: 0 0 auto; border: 0; border-radius: 6px; background: transparent; color: var(--studio-muted); font-size: 15px; }
+.binder-filter-field button:disabled { opacity: .4; }
+.binder-filter-field button:focus-visible, .binder-filter-toggle:focus-visible { outline: 2px solid #d39bff; outline-offset: 2px; }
 .studio-binder-scroll { flex: 1; overflow: auto; padding: 0 10px 16px; }
 .binder-section { margin-bottom: 17px; }
 .binder-section-heading { display: flex; align-items: center; gap: 8px; padding: 8px 8px; color: var(--studio-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }

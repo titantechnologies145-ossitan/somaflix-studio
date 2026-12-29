@@ -28,6 +28,8 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
   const [dropTarget, setDropTarget] = useState<{ section: BinderSection; index: number } | null>(null);
   const [collapsedSections, setCollapsedSections] = useState<Set<BinderSection>>(() => new Set());
   const [outlineView, setOutlineView] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filterQuery, setFilterQuery] = useState('');
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [openChapterMenu, setOpenChapterMenu] = useState<string | null>(null);
   const [chapterMenuPosition, setChapterMenuPosition] = useState<{ top: number; left: number } | null>(null);
@@ -161,6 +163,8 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
     setOpenChapterMenu(chapterId);
     focusFirstMenuItem(() => chapterMenuRefs.current.get(chapterId) ?? null);
   };
+  const normalizedFilter = filterQuery.trim().toLocaleLowerCase();
+  const chapterMatchesFilter = (chapter: Chapter) => !normalizedFilter || `${chapter.title} ${chapter.status.replace('_', ' ')}`.toLocaleLowerCase().includes(normalizedFilter);
 
   return (
     <aside className="studio-binder" aria-label="Chapter and scene binder">
@@ -196,12 +200,15 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
       </div>
       <div className="studio-binder-actions">
         <button type="button" title={`Add a chapter to ${sections.find((section) => section.id === defaultSection)?.label ?? 'Body'}`} onClick={() => addToSection(defaultSection)}><span>＋</span> Add chapter</button>
+        <button className={`binder-filter-toggle ${filterOpen || filterQuery ? 'active' : ''}`} type="button" aria-label={filterOpen ? 'Close chapter filter' : 'Filter chapters'} aria-expanded={filterOpen} title="Filter chapters by title or status" onClick={() => setFilterOpen((open) => !open)}><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 4h14l-5.4 6.1v4.7L8.4 16v-5.9L3 4Z" /></svg></button>
         <button type="button" aria-label={outlineView ? 'Switch to grouped chapter cards' : 'Switch to compact outline'} aria-pressed={outlineView} title={outlineView ? 'Grouped cards' : 'Compact outline'} onClick={() => setOutlineView((view) => !view)}>☷</button>
       </div>
+      {filterOpen && <div className="binder-filter-field"><input autoFocus aria-label="Filter chapters" onChange={(event) => setFilterQuery(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Escape') { setFilterQuery(''); setFilterOpen(false); } }} placeholder="Find chapter or status…" type="search" value={filterQuery} /><button type="button" aria-label="Clear chapter filter" title="Clear filter" disabled={!filterQuery} onClick={() => setFilterQuery('')}>×</button></div>}
       {feedback && <p className="binder-feedback" role="status">{feedback}<button type="button" aria-label="Dismiss message" title="Dismiss" onClick={() => setFeedback('')}>×</button></p>}
       <div className="studio-binder-scroll" onScroll={() => { if (openChapterMenu) setOpenChapterMenu(null); }}>
         {sections.map((section) => {
           const sectionChapters = chapters.filter((chapter) => chapter.section === section.id);
+          const visibleSectionChapters = sectionChapters.filter(chapterMatchesFilter);
           return (
             <section className={`binder-section ${collapsedSections.has(section.id) ? 'collapsed' : ''}`} key={section.id}>
               <button className={`binder-section-heading ${dropTarget?.section === section.id && dropTarget.index === sectionChapters.length ? 'section-drop-target' : ''}`} type="button" aria-expanded={!collapsedSections.has(section.id)} title={`${collapsedSections.has(section.id) ? 'Expand' : 'Collapse'} ${section.label}; drop a chapter here to move it to the end of this section`} onClick={() => toggleSection(section.id)} onDragOver={(event) => handleDragOver(event, section.id, sectionChapters.length)} onDrop={(event) => handleDrop(event, section.id, sectionChapters.length)}>
@@ -215,7 +222,9 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
                 onDragOver={(event) => handleDragOver(event, section.id, sectionChapters.length)}
                 onDrop={(event) => handleDrop(event, section.id, sectionChapters.length)}
               >
-                {sectionChapters.map((chapter, index) => (
+                {visibleSectionChapters.map((chapter) => {
+                  const index = sectionChapters.indexOf(chapter);
+                  return (
                   <div className={`binder-chapter-row ${outlineView ? 'outline' : ''} ${chapter.id === draggedChapterId ? 'is-dragging' : ''} ${dropTarget?.section === section.id && dropTarget.index === index ? 'drop-target' : ''}`} draggable={chapter.status !== 'locked'} key={chapter.id} onDragEnd={clearDragState} onDragOver={(event) => { event.stopPropagation(); handleDragOver(event, section.id, index); }} onDragStart={(event) => handleDragStart(event, chapter)} onDrop={(event) => handleDrop(event, section.id, index)} title={chapter.status === 'locked' ? 'Locked chapter — unlock to reorder' : 'Drag to reorder chapter'}>
                     <button className={`binder-chapter ${chapter.id === activeChapterId ? 'active' : ''}`} type="button" aria-current={chapter.id === activeChapterId ? 'page' : undefined} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="Select chapter · Alt+↑/↓ to reorder" onClick={() => { setOpenChapterMenu(null); onSelect(chapter); }} onKeyDown={(event) => moveByKeyboard(event, section.id, sectionChapters, index, chapter)}>
                       <span className="binder-drag-grip" aria-hidden="true">⠿</span>
@@ -238,8 +247,9 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
                       <button className="danger" role="menuitem" type="button" disabled={chapter.status === 'locked'} title={chapter.status === 'locked' ? 'Unlock this chapter before deleting it' : 'Delete chapter'} onClick={() => { setOpenChapterMenu(null); onDelete(chapter); }}>Delete chapter</button>
                     </div>, document.body)}
                   </div>
-                ))}
-                {!sectionChapters.length && <p className="binder-empty-section">No chapters yet. Drop a chapter here or use Add chapter.</p>}
+                );
+                })}
+                {!visibleSectionChapters.length && <p className="binder-empty-section">{normalizedFilter ? 'No matching chapters in this section.' : 'No chapters yet. Drop a chapter here or use Add chapter.'}</p>}
               </div>}
             </section>
           );
