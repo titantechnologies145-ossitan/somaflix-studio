@@ -1,14 +1,15 @@
-import type { ReviewComment, ReviewPanel } from '../types/studio';
+import type { Chapter, ReviewComment, ReviewPanel } from '../types/studio';
 import { DevicePreview } from './DevicePreview';
 
 interface ReviewSidebarProps {
+  chapter: Chapter;
   panel: ReviewPanel;
   comments: ReviewComment[];
   onPanelChange: (panel: ReviewPanel) => void;
   onCollapse: () => void;
 }
 
-export function ReviewSidebar({ panel, comments, onPanelChange, onCollapse }: ReviewSidebarProps) {
+export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onCollapse }: ReviewSidebarProps) {
   return (
     <aside className="studio-review-sidebar" aria-label="Review and preview">
       <div className="review-sidebar-heading">
@@ -33,7 +34,7 @@ export function ReviewSidebar({ panel, comments, onPanelChange, onCollapse }: Re
           <button className="add-comment-button" type="button">＋ Add comment</button>
         </div>
       ) : (
-        <DevicePreview compact />
+        <DevicePreview chapter={chapter} compact />
       )}
     </aside>
   );

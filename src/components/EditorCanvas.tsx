@@ -91,7 +91,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange }: EditorCanvasPr
           <div><span className="studio-overline">Live device preview</span><h1>{chapter.title}</h1></div>
           <span className="canvas-badge">Reader view</span>
         </div>
-        <DevicePreview />
+        <DevicePreview chapter={chapter} />
       </main>
     );
   }
