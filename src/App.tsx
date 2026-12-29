@@ -60,6 +60,16 @@ function browserIsOnline() {
   return typeof navigator === 'undefined' || navigator.onLine;
 }
 
+// Network emulation tools (and some browsers) can leave navigator.onLine set to
+// true even though a request failed at the transport layer. Treat those errors
+// as offline so the user sees the cached-draft state and the change is queued
+// instead of being presented as a collaboration conflict.
+function isConnectivityError(error: unknown) {
+  if (error instanceof TypeError) return true;
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /failed to fetch|network(?:error| request failed)|load failed|fetch failed|offline/i.test(message);
+}
+
 function chapterFromOfflineDraft(draft: OfflineChapterDraft): Chapter {
   return {
     id: draft.id,
@@ -307,12 +317,15 @@ export default function App() {
           setSyncState('synced');
         })
         .catch((error: unknown) => {
-          setCloudError(error instanceof Error ? error.message : 'Could not save your Studio workspace.');
           setSaveStatus('error');
-          setSyncState(browserIsOnline() ? 'conflict' : 'offline');
-          if (!browserIsOnline()) {
+          const offline = !browserIsOnline() || isConnectivityError(error);
+          setSyncState(offline ? 'offline' : 'conflict');
+          if (offline) {
+            setCloudError(null);
             setSyncState('offline');
             void queueOfflineOperation({ type: 'chapter_upsert', bookId: cloudContext.bookId, payload: { bookTitle: titleAtSave, chapters: chaptersAtSave } });
+          } else {
+            setCloudError(error instanceof Error ? error.message : 'Could not save your Studio workspace.');
           }
         });
     }, 650);
