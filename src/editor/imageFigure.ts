@@ -1,7 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { ImageFigureView } from '../components/ImageFigureView';
-import type { ImageAlignment, ImageFigureAttrs, ImageWidth } from '../types/studio';
+import type { ImageAlignment, ImageFigureAttrs, ImageLayout, ImageWidth } from '../types/studio';
 
 export const imageFigureNodeName = 'imageFigure';
 
@@ -20,6 +20,7 @@ export const ImageFigure = Node.create({
       caption: { default: '' },
       alignment: { default: 'center' as ImageAlignment },
       width: { default: '100%' as ImageWidth },
+      layout: { default: 'inline' as ImageLayout },
       storagePath: { default: null },
     };
   },
@@ -38,6 +39,7 @@ export const ImageFigure = Node.create({
             caption: caption?.textContent ?? '',
             alignment: ['left', 'center', 'right'].includes(figure.dataset.alignment ?? '') ? figure.dataset.alignment as ImageAlignment : 'center',
             width: ['50%', '75%', '100%'].includes(figure.dataset.width ?? '') ? figure.dataset.width as ImageWidth : '100%',
+            layout: ['inline', 'full-bleed', 'separate-page', 'wrap-left', 'wrap-right'].includes(figure.dataset.layout ?? '') ? figure.dataset.layout as ImageLayout : 'inline',
             storagePath: figure.dataset.storagePath ?? null,
           } satisfies ImageFigureAttrs;
         },
@@ -53,6 +55,7 @@ export const ImageFigure = Node.create({
         'data-image-figure': '',
         'data-alignment': attrs.alignment,
         'data-width': attrs.width,
+        'data-layout': attrs.layout,
         ...(attrs.storagePath ? { 'data-storage-path': attrs.storagePath } : {}),
       }),
       ['img', { src: attrs.src, alt: attrs.alt }],

@@ -5,12 +5,13 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Typography from '@tiptap/extension-typography';
 import { Slice } from '@tiptap/pm/model';
 import type { JSONContent } from '@tiptap/core';
-import type { Chapter, ChapterStatus, StudioMode } from '../types/studio';
+import type { Chapter, ChapterStatus, ImageFigureAttrs, StudioMediaAsset, StudioMode } from '../types/studio';
 import { countDocumentWords } from '../editor/document';
 import { normalizePastedText, sanitizePastedHtml } from '../editor/pasteScrubber';
 import { studioExtensions } from '../editor/extensions';
 import { imageFilesFromDataTransfer, imageFilesFromList, insertImageFiles, insertImageFilesAtView } from '../editor/imageInsertion';
 import { DevicePreview } from './DevicePreview';
+import { MediaAssetGallery } from './MediaAssetGallery';
 
 interface EditorCanvasProps {
   chapter: Chapter;
@@ -18,6 +19,11 @@ interface EditorCanvasProps {
   onDocumentChange: (chapterId: string, content: JSONContent, wordCount: number) => void;
   onStatusChange: (chapterId: string, status: ChapterStatus) => void;
   ownerId?: string;
+  mediaAssets: StudioMediaAsset[];
+  mediaLoading: boolean;
+  mediaError: string | null;
+  onRefreshMediaAssets: () => Promise<void>;
+  onDeleteMediaAsset: (asset: StudioMediaAsset) => Promise<void>;
 }
 
 function ToolbarButton({
@@ -38,9 +44,10 @@ function ToolbarButton({
   );
 }
 
-export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, ownerId }: EditorCanvasProps) {
+export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, ownerId, mediaAssets, mediaLoading, mediaError, onRefreshMediaAssets, onDeleteMediaAsset }: EditorCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [showMediaGallery, setShowMediaGallery] = useState(false);
   const editable = chapter.status !== 'locked';
   const editor = useEditor({
     extensions: [
@@ -177,6 +184,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
         <ToolbarButton label="↷" disabled={!editable || !editor.can().chain().focus().redo().run()} onClick={() => editor.chain().focus().redo().run()} />
         <span className="toolbar-divider" />
         <button className="image-insert-button" disabled={!editable} type="button" onClick={() => fileInputRef.current?.click()}><span aria-hidden="true">▧</span> Image</button>
+        <button className="image-gallery-button" type="button" onClick={() => setShowMediaGallery(true)}><span aria-hidden="true">▦</span> Gallery</button>
         <input ref={fileInputRef} className="image-file-input" type="file" accept="image/*" multiple onChange={handleFileSelection} />
         <span className="toolbar-divider" />
         <button className="suggesting-active" disabled type="button" title="Track Changes will be added in the collaboration phase"><span className="suggest-dot" /> Suggesting</button>
@@ -185,6 +193,22 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
       {!editable && <p className="editor-lock-note" role="status">This chapter is locked. Unlock it to edit; reading, comments and export remain available.</p>}
       {imageError && <p className="editor-inline-error" role="alert">{imageError}</p>}
       <div className="editor-footer"><span>⌘ Enter to insert a scene break</span><span>Autosave is ready</span></div>
+      {showMediaGallery && (
+        <MediaAssetGallery
+          assets={mediaAssets}
+          activeChapterId={chapter.id}
+          canEdit={editable}
+          loading={mediaLoading}
+          error={mediaError}
+          onClose={() => setShowMediaGallery(false)}
+          onRefresh={onRefreshMediaAssets}
+          onInsert={(asset) => {
+            const attrs: ImageFigureAttrs = { src: asset.src, alt: asset.name, caption: '', alignment: 'center', width: '100%', layout: 'inline', storagePath: asset.storagePath };
+            if (editor.chain().focus().insertContent({ type: 'imageFigure', attrs }).run()) setShowMediaGallery(false);
+          }}
+          onDelete={onDeleteMediaAsset}
+        />
+      )}
     </main>
   );
 }

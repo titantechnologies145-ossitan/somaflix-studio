@@ -107,13 +107,14 @@ async function imageParagraphs(node: JSONContent, assets: Map<string, ImageAsset
   const asset = assets.get(attrs.src);
   const type = asset ? imageType(asset.mediaType) : null;
   if (!asset || !type) {
-    return [new Paragraph({ children: [new TextRun({ text: `[Image: ${attrs.alt || 'Unavailable image'}]`, italics: true, color: '6B6170' })] })];
+    return [new Paragraph({ pageBreakBefore: attrs.layout === 'separate-page', children: [new TextRun({ text: `[Image: ${attrs.alt || 'Unavailable image'}]`, italics: true, color: '6B6170' })] })];
   }
   const dimensions = await imageDimensions(asset);
   const width = 560 * Number.parseInt(attrs.width, 10) / 100;
   const height = Math.max(1, Math.round(width * dimensions.height / dimensions.width));
   return [
     new Paragraph({
+      pageBreakBefore: attrs.layout === 'separate-page',
       alignment: attrs.alignment === 'left' ? AlignmentType.LEFT : attrs.alignment === 'right' ? AlignmentType.RIGHT : AlignmentType.CENTER,
       children: [new ImageRun({
         data: asset.data,

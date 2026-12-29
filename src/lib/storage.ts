@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import type { JSONContent } from '@tiptap/core';
-import type { ImageFigureAttrs } from '../types/studio';
+import type { Chapter, ImageFigureAttrs, StudioMediaAsset } from '../types/studio';
 
 export const STUDIO_ASSETS_BUCKET = 'studio-assets';
 
@@ -8,6 +8,67 @@ export interface StudioImageUpload {
   src: string;
   storagePath: string | null;
   persisted: boolean;
+}
+
+export async function listStudioImages(ownerId: string): Promise<StudioMediaAsset[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.storage
+    .from(STUDIO_ASSETS_BUCKET)
+    .list(ownerId, { limit: 100, offset: 0, sortBy: { column: 'updated_at', order: 'desc' } });
+  if (error) throw error;
+  const assets: StudioMediaAsset[] = [];
+  for (const entry of data ?? []) {
+    if (!entry.name || !entry.id) continue;
+    const storagePath = `${ownerId}/${entry.name}`;
+    const src = await createStudioImageSignedUrl(storagePath);
+    if (!src) continue;
+    const metadata = entry.metadata as Record<string, unknown> | null | undefined;
+    assets.push({
+      id: entry.id,
+      name: entry.name,
+      src,
+      storagePath,
+      size: typeof metadata?.size === 'number' ? metadata.size : undefined,
+      updatedAt: entry.updated_at ?? entry.created_at ?? undefined,
+      references: [],
+    });
+  }
+  return assets;
+}
+
+export async function deleteStudioImage(storagePath: string) {
+  if (!supabase) return;
+  const { error } = await supabase.storage.from(STUDIO_ASSETS_BUCKET).remove([storagePath]);
+  if (error) throw error;
+}
+
+function visitImageFigures(node: JSONContent, callback: (attrs: Partial<ImageFigureAttrs>) => void) {
+  if (isImageFigure(node)) callback(node.attrs as Partial<ImageFigureAttrs>);
+  node.content?.forEach((child) => visitImageFigures(child, callback));
+}
+
+export function mergeStudioMediaAssets(chapters: Chapter[], listedAssets: StudioMediaAsset[]): StudioMediaAsset[] {
+  const byKey = new Map<string, StudioMediaAsset>();
+  listedAssets.forEach((asset) => byKey.set(asset.storagePath ?? asset.src, { ...asset, references: [] }));
+  chapters.forEach((chapter) => visitImageFigures(chapter.content, (attrs) => {
+    const src = typeof attrs.src === 'string' ? attrs.src : '';
+    const storagePath = typeof attrs.storagePath === 'string' ? attrs.storagePath : null;
+    if (!src && !storagePath) return;
+    const key = storagePath ?? src;
+    const existing = byKey.get(key) ?? {
+      id: key,
+      name: typeof attrs.alt === 'string' && attrs.alt ? attrs.alt : 'Manuscript image',
+      src,
+      storagePath,
+      references: [],
+    };
+    if (!existing.references.some((reference) => reference.chapterId === chapter.id)) {
+      existing.references = [...existing.references, { chapterId: chapter.id, chapterTitle: chapter.title }];
+    }
+    if (!existing.src && src) existing.src = src;
+    byKey.set(key, existing);
+  }));
+  return Array.from(byKey.values()).sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || a.name.localeCompare(b.name));
 }
 
 export async function createStudioImageSignedUrl(storagePath: string) {

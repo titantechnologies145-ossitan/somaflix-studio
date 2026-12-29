@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChapterBinder } from './components/ChapterBinder';
 import { EditorCanvas } from './components/EditorCanvas';
 import { ReviewSidebar } from './components/ReviewSidebar';
 import { TopBar } from './components/TopBar';
 import { mockChapters, mockComments } from './mock/studioData';
 import type { JSONContent } from '@tiptap/core';
-import type { BinderSection, ChapterSnapshot, ChapterStatus, ReviewComment, ReviewPanel, StoryNote, StudioMode } from './types/studio';
+import type { BinderSection, ChapterSnapshot, ChapterStatus, ReviewComment, ReviewPanel, StoryNote, StudioMediaAsset, StudioMode } from './types/studio';
 import { ObjectUrlRegistry } from './editor/objectUrlRegistry';
 import {
   createCloudComment,
@@ -33,6 +33,7 @@ import { supabase } from './lib/supabase';
 import { createEpub, downloadEpub } from './export/epub';
 import { createDocx, downloadDocx } from './export/docx';
 import { printBook } from './export/pdf';
+import { deleteStudioImage, listStudioImages, mergeStudioMediaAssets } from './lib/storage';
 
 const BOOK_TITLE = 'The Art of Beginning';
 const BOOK_AUTHOR = 'SomaFlix author';
@@ -49,6 +50,9 @@ export default function App() {
   const [comments, setComments] = useState<ReviewComment[]>(cloudMode ? [] : mockComments);
   const [snapshots, setSnapshots] = useState<ChapterSnapshot[]>([]);
   const [storyNotes, setStoryNotes] = useState<StoryNote[]>([]);
+  const [listedMediaAssets, setListedMediaAssets] = useState<StudioMediaAsset[]>([]);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const [cloudContext, setCloudContext] = useState<CloudStudioContext | null>(null);
   const [ownerName, setOwnerName] = useState('You');
   const [cloudReady, setCloudReady] = useState(!cloudMode);
@@ -65,6 +69,7 @@ export default function App() {
   const cloudLoadStartedFor = useRef<string | null>(null);
   const skipNextCloudSave = useRef(false);
   const activeChapter = useMemo(() => chapters.find((chapter) => chapter.id === activeChapterId) ?? chapters[0], [activeChapterId, chapters]);
+  const mediaAssets = useMemo(() => mergeStudioMediaAssets(chapters, listedMediaAssets), [chapters, listedMediaAssets]);
 
   useEffect(() => {
     objectUrls.current.sync(chapters.map((chapter) => chapter.content));
@@ -210,6 +215,35 @@ export default function App() {
     void loadStoryNotes();
     return () => { cancelled = true; };
   }, [cloudContext, cloudMode, cloudReady]);
+
+  const refreshMediaAssets = useCallback(async () => {
+    setMediaLoading(true);
+    setMediaError(null);
+    if (!cloudMode || !cloudContext || !cloudReady) {
+      setListedMediaAssets([]);
+      setMediaLoading(false);
+      return;
+    }
+    try {
+      setListedMediaAssets(await listStudioImages(cloudContext.ownerId));
+    } catch (error) {
+      setMediaError(error instanceof Error ? error.message : 'Could not load Studio assets.');
+    } finally {
+      setMediaLoading(false);
+    }
+  }, [cloudContext, cloudMode, cloudReady]);
+
+  useEffect(() => {
+    void refreshMediaAssets();
+  }, [refreshMediaAssets]);
+
+  const deleteMediaAsset = async (asset: StudioMediaAsset) => {
+    if (asset.references.length) throw new Error('Referenced assets cannot be deleted.');
+    if (cloudMode && asset.storagePath) {
+      await deleteStudioImage(asset.storagePath);
+      setListedMediaAssets((current) => current.filter((item) => item.storagePath !== asset.storagePath));
+    }
+  };
 
   const updateChapterDocument = (chapterId: string, content: JSONContent, wordCount: number) => {
     setChapters((currentChapters) => currentChapters.map((chapter) => (
@@ -407,7 +441,7 @@ export default function App() {
       {cloudError && <div className="studio-cloud-alert" role="status">Cloud sync issue: {cloudError}</div>}
       <div className={`studio-workspace ${rightCollapsed ? 'right-collapsed' : ''}`}>
         <ChapterBinder chapters={chapters} activeChapterId={activeChapter.id} onSelect={(chapter) => setActiveChapterId(chapter.id)} onReorder={reorderChapter} />
-        <EditorCanvas key={`${activeChapter.id}-${editorRevision}`} chapter={activeChapter} mode={mode} ownerId={cloudContext?.ownerId} onDocumentChange={updateChapterDocument} onStatusChange={updateChapterStatus} />
+        <EditorCanvas key={`${activeChapter.id}-${editorRevision}`} chapter={activeChapter} mode={mode} ownerId={cloudContext?.ownerId} mediaAssets={mediaAssets} mediaLoading={mediaLoading} mediaError={mediaError} onRefreshMediaAssets={refreshMediaAssets} onDeleteMediaAsset={deleteMediaAsset} onDocumentChange={updateChapterDocument} onStatusChange={updateChapterStatus} />
         {rightCollapsed ? (
           <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar">←<span>Review</span></button>
         ) : (

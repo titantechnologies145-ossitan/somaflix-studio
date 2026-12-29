@@ -1,7 +1,7 @@
 import type { ChangeEvent, MouseEvent } from 'react';
 import { NodeViewWrapper } from '@tiptap/react';
 import type { ReactNodeViewProps } from '@tiptap/react';
-import type { ImageAlignment, ImageFigureAttrs, ImageWidth } from '../types/studio';
+import type { ImageAlignment, ImageFigureAttrs, ImageLayout, ImageWidth } from '../types/studio';
 
 function stopEditorSelection(event: MouseEvent) {
   event.stopPropagation();
@@ -9,6 +9,7 @@ function stopEditorSelection(event: MouseEvent) {
 
 export function ImageFigureView({ node, selected, updateAttributes }: ReactNodeViewProps) {
   const attrs = node.attrs as ImageFigureAttrs;
+  const layout = attrs.layout ?? 'inline';
 
   const updateTextAttribute = (attribute: 'alt' | 'caption') => (event: ChangeEvent<HTMLInputElement>) => {
     updateAttributes({ [attribute]: event.currentTarget.value });
@@ -20,6 +21,7 @@ export function ImageFigureView({ node, selected, updateAttributes }: ReactNodeV
       className={`image-figure-node ${selected ? 'is-selected' : ''}`}
       data-alignment={attrs.alignment}
       data-image-figure
+      data-layout={layout}
       data-width={attrs.width}
     >
       <img src={attrs.src} alt={attrs.alt} draggable={false} style={{ width: attrs.width }} />
@@ -48,6 +50,16 @@ export function ImageFigureView({ node, selected, updateAttributes }: ReactNodeV
               <option value="50%">50%</option>
               <option value="75%">75%</option>
               <option value="100%">100%</option>
+            </select>
+          </label>
+          <label>
+            <span>Flow</span>
+            <select aria-label="Image flow" value={layout} onChange={(event) => updateAttributes({ layout: event.currentTarget.value as ImageLayout })}>
+              <option value="inline">Inline</option>
+              <option value="full-bleed">Full bleed</option>
+              <option value="separate-page">Separate page</option>
+              <option value="wrap-left">Wrap left</option>
+              <option value="wrap-right">Wrap right</option>
             </select>
           </label>
         </div>

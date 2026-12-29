@@ -30,6 +30,10 @@ figure.image-figure img { height: auto; max-width: 100%; }
 figure.width-50 img { width: 50%; }
 figure.width-75 img { width: 75%; }
 figure.width-100 img { width: 100%; }
+figure.layout-full-bleed { margin-left: -8%; margin-right: -8%; }
+figure.layout-separate-page { break-before: page; page-break-before: always; }
+figure.layout-wrap-left { float: left; margin: 0 1.2em 1em 0; }
+figure.layout-wrap-right { float: right; margin: 0 0 1em 1.2em; }
 figcaption { color: #665d6d; font-size: .9em; font-style: italic; margin-top: .5em; }
 `;
 

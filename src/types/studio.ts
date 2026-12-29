@@ -5,6 +5,7 @@ export type StudioMode = 'editor' | 'preview';
 export type ReviewPanel = 'comments' | 'story-bible' | 'snapshots' | 'preview';
 export type ImageAlignment = 'left' | 'center' | 'right';
 export type ImageWidth = '50%' | '75%' | '100%';
+export type ImageLayout = 'inline' | 'full-bleed' | 'separate-page' | 'wrap-left' | 'wrap-right';
 export type ChapterStatus = 'draft' | 'under_review' | 'locked';
 
 export interface ImageFigureAttrs {
@@ -13,8 +14,19 @@ export interface ImageFigureAttrs {
   caption: string;
   alignment: ImageAlignment;
   width: ImageWidth;
+  layout: ImageLayout;
   /** Private Supabase Storage path. Local/mock images leave this empty. */
   storagePath?: string | null;
+}
+
+export interface StudioMediaAsset {
+  id: string;
+  name: string;
+  src: string;
+  storagePath: string | null;
+  size?: number;
+  updatedAt?: string;
+  references: Array<{ chapterId: string; chapterTitle: string }>;
 }
 
 export interface Chapter {

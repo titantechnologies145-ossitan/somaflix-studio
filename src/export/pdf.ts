@@ -26,6 +26,10 @@ figure.image-figure { margin: 20pt 0; break-inside: avoid; page-break-inside: av
 figure.align-left { text-align: left; } figure.align-center { text-align: center; } figure.align-right { text-align: right; }
 figure.image-figure img { display: inline-block; height: auto; max-width: 100%; }
 figure.width-50 img { width: 50%; } figure.width-75 img { width: 75%; } figure.width-100 img { width: 100%; }
+figure.layout-full-bleed { margin-left: -18mm; margin-right: -18mm; }
+figure.layout-separate-page { break-before: page; page-break-before: always; }
+figure.layout-wrap-left { float: left; margin: 0 14pt 10pt 0; }
+figure.layout-wrap-right { float: right; margin: 0 0 10pt 14pt; }
 figcaption { margin-top: 6pt; color: #665d6d; font-size: 9.5pt; font-style: italic; }
 .image-unavailable { color: #777; font-style: italic; }
 `;

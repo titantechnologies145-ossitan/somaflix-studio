@@ -59,6 +59,7 @@ export function normalizeImageAttrs(node: JSONContent): ImageFigureAttrs {
     caption: typeof attrs.caption === 'string' ? attrs.caption : '',
     alignment: attrs.alignment === 'left' || attrs.alignment === 'right' ? attrs.alignment : 'center',
     width: attrs.width === '50%' || attrs.width === '75%' ? attrs.width : '100%',
+    layout: attrs.layout === 'full-bleed' || attrs.layout === 'separate-page' || attrs.layout === 'wrap-left' || attrs.layout === 'wrap-right' ? attrs.layout : 'inline',
     storagePath: typeof attrs.storagePath === 'string' ? attrs.storagePath : null,
   };
 }
@@ -124,7 +125,7 @@ function renderInline(node: JSONContent, options: ManuscriptRenderOptions): stri
 }
 
 function imageFigureClass(attrs: ImageFigureAttrs) {
-  return `image-figure align-${attrs.alignment} width-${attrs.width.replace('%', '')}`;
+  return `image-figure align-${attrs.alignment} width-${attrs.width.replace('%', '')} layout-${attrs.layout}`;
 }
 
 function renderImageFigure(node: JSONContent, options: ManuscriptRenderOptions) {

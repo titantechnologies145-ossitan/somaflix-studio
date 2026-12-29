@@ -17,6 +17,7 @@ export function imageAttrsFromFile(file: File): ImageFigureAttrs {
     caption: '',
     alignment: 'center',
     width: '100%',
+    layout: 'inline',
     storagePath: null,
   };
 }
