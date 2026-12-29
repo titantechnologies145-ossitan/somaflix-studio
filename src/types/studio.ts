@@ -6,6 +6,7 @@ export type ReviewPanel = 'comments' | 'story-bible' | 'snapshots' | 'checks' | 
 export type ImageAlignment = 'left' | 'center' | 'right';
 export type ImageWidth = '50%' | '75%' | '100%';
 export type ImageLayout = 'inline' | 'full-bleed' | 'separate-page' | 'wrap-left' | 'wrap-right';
+export type ImageEdition = 'both' | 'ebook' | 'print';
 export type ChapterStatus = 'draft' | 'under_review' | 'locked';
 
 export interface ImageFigureAttrs {
@@ -15,6 +16,8 @@ export interface ImageFigureAttrs {
   alignment: ImageAlignment;
   width: ImageWidth;
   layout: ImageLayout;
+  edition: ImageEdition;
+  printGrayscale: boolean;
   /** Private Supabase Storage path. Local/mock images leave this empty. */
   storagePath?: string | null;
 }
@@ -27,6 +30,7 @@ export interface StudioMediaAsset {
   size?: number;
   updatedAt?: string;
   references: Array<{ chapterId: string; chapterTitle: string }>;
+  editions?: ImageEdition[];
 }
 
 export interface Chapter {

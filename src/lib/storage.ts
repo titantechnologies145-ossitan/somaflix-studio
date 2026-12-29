@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import type { JSONContent } from '@tiptap/core';
-import type { Chapter, ImageFigureAttrs, StudioMediaAsset } from '../types/studio';
+import type { Chapter, ImageEdition, ImageFigureAttrs, StudioMediaAsset } from '../types/studio';
 
 export const STUDIO_ASSETS_BUCKET = 'studio-assets';
 
@@ -49,26 +49,29 @@ function visitImageFigures(node: JSONContent, callback: (attrs: Partial<ImageFig
 
 export function mergeStudioMediaAssets(chapters: Chapter[], listedAssets: StudioMediaAsset[]): StudioMediaAsset[] {
   const byKey = new Map<string, StudioMediaAsset>();
-  listedAssets.forEach((asset) => byKey.set(asset.storagePath ?? asset.src, { ...asset, references: [] }));
+  listedAssets.forEach((asset) => byKey.set(asset.storagePath ?? asset.src, { ...asset, references: [], editions: [] }));
   chapters.forEach((chapter) => visitImageFigures(chapter.content, (attrs) => {
     const src = typeof attrs.src === 'string' ? attrs.src : '';
     const storagePath = typeof attrs.storagePath === 'string' ? attrs.storagePath : null;
     if (!src && !storagePath) return;
     const key = storagePath ?? src;
+    const edition: ImageEdition = attrs.edition === 'ebook' || attrs.edition === 'print' ? attrs.edition : 'both';
     const existing = byKey.get(key) ?? {
       id: key,
       name: typeof attrs.alt === 'string' && attrs.alt ? attrs.alt : 'Manuscript image',
       src,
       storagePath,
       references: [],
+      editions: [],
     };
     if (!existing.references.some((reference) => reference.chapterId === chapter.id)) {
       existing.references = [...existing.references, { chapterId: chapter.id, chapterTitle: chapter.title }];
     }
     if (!existing.src && src) existing.src = src;
+    existing.editions = Array.from(new Set([...(existing.editions ?? []), edition]));
     byKey.set(key, existing);
   }));
-  return Array.from(byKey.values()).sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || a.name.localeCompare(b.name));
+  return Array.from(byKey.values()).map((asset) => ({ ...asset, editions: asset.editions?.length ? asset.editions : ['both' as ImageEdition] })).sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || a.name.localeCompare(b.name));
 }
 
 export async function createStudioImageSignedUrl(storagePath: string) {

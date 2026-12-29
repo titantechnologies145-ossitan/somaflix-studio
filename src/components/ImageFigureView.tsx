@@ -1,7 +1,7 @@
 import type { ChangeEvent, MouseEvent } from 'react';
 import { NodeViewWrapper } from '@tiptap/react';
 import type { ReactNodeViewProps } from '@tiptap/react';
-import type { ImageAlignment, ImageFigureAttrs, ImageLayout, ImageWidth } from '../types/studio';
+import type { ImageAlignment, ImageEdition, ImageFigureAttrs, ImageLayout, ImageWidth } from '../types/studio';
 
 function stopEditorSelection(event: MouseEvent) {
   event.stopPropagation();
@@ -10,6 +10,8 @@ function stopEditorSelection(event: MouseEvent) {
 export function ImageFigureView({ node, selected, updateAttributes }: ReactNodeViewProps) {
   const attrs = node.attrs as ImageFigureAttrs;
   const layout = attrs.layout ?? 'inline';
+  const edition = attrs.edition ?? 'both';
+  const printGrayscale = attrs.printGrayscale ?? false;
 
   const updateTextAttribute = (attribute: 'alt' | 'caption') => (event: ChangeEvent<HTMLInputElement>) => {
     updateAttributes({ [attribute]: event.currentTarget.value });
@@ -22,6 +24,8 @@ export function ImageFigureView({ node, selected, updateAttributes }: ReactNodeV
       data-alignment={attrs.alignment}
       data-image-figure
       data-layout={layout}
+      data-edition={edition}
+      data-print-grayscale={printGrayscale ? 'true' : 'false'}
       data-width={attrs.width}
     >
       <img src={attrs.src} alt={attrs.alt} draggable={false} style={{ width: attrs.width }} />
@@ -61,6 +65,18 @@ export function ImageFigureView({ node, selected, updateAttributes }: ReactNodeV
               <option value="wrap-left">Wrap left</option>
               <option value="wrap-right">Wrap right</option>
             </select>
+          </label>
+          <label>
+            <span>Edition</span>
+            <select aria-label="Image edition" value={edition} onChange={(event) => updateAttributes({ edition: event.currentTarget.value as ImageEdition })}>
+              <option value="both">Both</option>
+              <option value="ebook">E-Book only</option>
+              <option value="print">Print only</option>
+            </select>
+          </label>
+          <label className="image-grayscale-toggle">
+            <span>Print treatment</span>
+            <span><input aria-label="Grayscale in print" checked={printGrayscale} onChange={(event) => updateAttributes({ printGrayscale: event.currentTarget.checked })} type="checkbox" /> Grayscale in print</span>
           </label>
         </div>
       )}

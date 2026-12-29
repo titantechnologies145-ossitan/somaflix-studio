@@ -10,6 +10,7 @@ export interface ImageAsset {
 export interface ManuscriptRenderOptions {
   assets?: Map<string, ImageAsset>;
   imagePrefix?: string;
+  edition?: 'ebook' | 'print';
 }
 
 export function escapeXml(value: string) {
@@ -60,18 +61,29 @@ export function normalizeImageAttrs(node: JSONContent): ImageFigureAttrs {
     alignment: attrs.alignment === 'left' || attrs.alignment === 'right' ? attrs.alignment : 'center',
     width: attrs.width === '50%' || attrs.width === '75%' ? attrs.width : '100%',
     layout: attrs.layout === 'full-bleed' || attrs.layout === 'separate-page' || attrs.layout === 'wrap-left' || attrs.layout === 'wrap-right' ? attrs.layout : 'inline',
+    edition: attrs.edition === 'ebook' || attrs.edition === 'print' ? attrs.edition : 'both',
+    printGrayscale: attrs.printGrayscale === true,
     storagePath: typeof attrs.storagePath === 'string' ? attrs.storagePath : null,
   };
 }
 
-function collectImageSources(node: JSONContent, sources: Set<string>) {
-  if (node.type === 'imageFigure' && typeof node.attrs?.src === 'string' && node.attrs.src) sources.add(node.attrs.src);
-  node.content?.forEach((child) => collectImageSources(child, sources));
+export type ManuscriptEdition = 'ebook' | 'print';
+
+export function isImageIncluded(attrs: ImageFigureAttrs, edition: ManuscriptEdition) {
+  return attrs.edition === 'both' || attrs.edition === edition;
 }
 
-export async function loadImageAssets(chapters: Chapter[]) {
+function collectImageSources(node: JSONContent, sources: Set<string>, edition: ManuscriptEdition) {
+  if (node.type === 'imageFigure') {
+    const attrs = normalizeImageAttrs(node);
+    if (isImageIncluded(attrs, edition) && attrs.src) sources.add(attrs.src);
+  }
+  node.content?.forEach((child) => collectImageSources(child, sources, edition));
+}
+
+export async function loadImageAssets(chapters: Chapter[], edition: ManuscriptEdition) {
   const sources = new Set<string>();
-  chapters.forEach((chapter) => collectImageSources(chapter.content, sources));
+  chapters.forEach((chapter) => collectImageSources(chapter.content, sources, edition));
   const assets = new Map<string, ImageAsset>();
   let imageIndex = 0;
   for (const source of sources) {
@@ -125,11 +137,12 @@ function renderInline(node: JSONContent, options: ManuscriptRenderOptions): stri
 }
 
 function imageFigureClass(attrs: ImageFigureAttrs) {
-  return `image-figure align-${attrs.alignment} width-${attrs.width.replace('%', '')} layout-${attrs.layout}`;
+  return `image-figure align-${attrs.alignment} width-${attrs.width.replace('%', '')} layout-${attrs.layout}${attrs.printGrayscale ? ' print-grayscale' : ''}`;
 }
 
 function renderImageFigure(node: JSONContent, options: ManuscriptRenderOptions) {
   const attrs = normalizeImageAttrs(node);
+  if (options.edition && !isImageIncluded(attrs, options.edition)) return '';
   const asset = options.assets?.get(attrs.src);
   const imageSrc = options.assets ? (asset ? `${options.imagePrefix ?? ''}${asset.href}` : '') : attrs.src;
   const image = imageSrc

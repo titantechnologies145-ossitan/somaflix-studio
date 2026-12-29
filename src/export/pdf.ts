@@ -30,6 +30,7 @@ figure.layout-full-bleed { margin-left: -18mm; margin-right: -18mm; }
 figure.layout-separate-page { break-before: page; page-break-before: always; }
 figure.layout-wrap-left { float: left; margin: 0 14pt 10pt 0; }
 figure.layout-wrap-right { float: right; margin: 0 0 10pt 14pt; }
+figure.print-grayscale img { filter: grayscale(100%); }
 figcaption { margin-top: 6pt; color: #665d6d; font-size: 9.5pt; font-style: italic; }
 .image-unavailable { color: #777; font-style: italic; }
 `;
@@ -38,7 +39,7 @@ export function createPrintHtml(options: PdfExportOptions) {
   const language = safeLanguage(options.language ?? 'en');
   const chapters = orderedChapters(options.chapters);
   const chapterMarkup = chapters.map((chapter, index) => {
-    const body = renderNode(chapter.content);
+    const body = renderNode(chapter.content, { edition: 'print' });
     const heading = hasLeadingChapterHeading(chapter.content, chapter.title) ? '' : `<h2 class="chapter-title">${escapeXml(chapter.title)}</h2>`;
     return `<section class="manuscript-chapter" data-chapter="${index + 1}">${heading}${body}</section>`;
   }).join('');

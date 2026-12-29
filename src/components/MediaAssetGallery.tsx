@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { StudioMediaAsset } from '../types/studio';
+import type { ImageEdition, StudioMediaAsset } from '../types/studio';
 
 interface MediaAssetGalleryProps {
   assets: StudioMediaAsset[];
@@ -49,6 +49,7 @@ export function MediaAssetGallery({ assets, activeChapterId, canEdit, loading, e
                 <article className="media-gallery-card" key={asset.id}>
                   <div className="media-gallery-thumb"><img src={asset.src} alt={asset.name} /></div>
                   <strong title={asset.name}>{asset.name}</strong>
+                  <div className="media-gallery-edition-badges" aria-label="Image editions">{(asset.editions?.length ? asset.editions : ['both' as ImageEdition]).map((edition) => <span key={edition}>{edition === 'ebook' ? 'E-Book' : edition === 'print' ? 'Print' : 'Both'}</span>)}</div>
                   <small>{asset.references.length ? `Used in ${asset.references.length} chapter${asset.references.length === 1 ? '' : 's'}` : 'Unused asset'}</small>
                   {asset.references.length > 0 && <span className="media-gallery-references">{asset.references.map((reference) => reference.chapterTitle).join(' · ')}</span>}
                   <div className="media-gallery-card-actions"><button className="media-gallery-insert" type="button" disabled={!canEdit} title={canEdit ? 'Insert into the active chapter' : 'Unlock this chapter to insert media'} onClick={() => onInsert(asset)}>{usedInActiveChapter ? 'Insert again' : 'Insert into chapter'}</button><button className="media-gallery-delete" type="button" disabled={Boolean(asset.references.length) || busyId === asset.id} title={asset.references.length ? 'Referenced assets cannot be deleted' : 'Delete unused asset'} onClick={() => void deleteAsset(asset)}>Delete</button></div>

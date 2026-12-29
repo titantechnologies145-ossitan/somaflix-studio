@@ -34,6 +34,7 @@ figure.layout-full-bleed { margin-left: -8%; margin-right: -8%; }
 figure.layout-separate-page { break-before: page; page-break-before: always; }
 figure.layout-wrap-left { float: left; margin: 0 1.2em 1em 0; }
 figure.layout-wrap-right { float: right; margin: 0 0 1em 1.2em; }
+figure.print-grayscale img { filter: grayscale(100%); }
 figcaption { color: #665d6d; font-size: .9em; font-style: italic; margin-top: .5em; }
 `;
 
@@ -43,7 +44,7 @@ const CONTAINER_XML = `<?xml version="1.0" encoding="UTF-8"?>
 </container>`;
 
 function chapterXhtml(chapter: Chapter, assets: Map<string, ImageAsset>, language: string) {
-  const body = renderNode(chapter.content, { assets, imagePrefix: '../' });
+  const body = renderNode(chapter.content, { assets, imagePrefix: '../', edition: 'ebook' });
   const chapterHeading = hasLeadingChapterHeading(chapter.content, chapter.title) ? '' : `<h1>${escapeXml(chapter.title)}</h1>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -93,7 +94,7 @@ function uniqueBookId() {
 export async function createEpub(options: EpubExportOptions) {
   const language = safeLanguage(options.language ?? 'en');
   const chapters = orderedChapters(options.chapters);
-  const assets = await loadImageAssets(chapters);
+  const assets = await loadImageAssets(chapters, 'ebook');
   const files: Zippable = {
     mimetype: [strToU8('application/epub+zip'), { level: 0 }],
     'META-INF/container.xml': strToU8(CONTAINER_XML),

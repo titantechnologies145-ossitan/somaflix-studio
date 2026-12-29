@@ -18,6 +18,8 @@ export function imageAttrsFromFile(file: File): ImageFigureAttrs {
     alignment: 'center',
     width: '100%',
     layout: 'inline',
+    edition: 'both',
+    printGrayscale: false,
     storagePath: null,
   };
 }

@@ -12,6 +12,7 @@ import type { JSONContent } from '@tiptap/core';
 import type { Chapter } from '../types/studio';
 import {
   hasLeadingChapterHeading,
+  isImageIncluded,
   loadImageAssets,
   normalizeImageAttrs,
   orderedChapters,
@@ -104,6 +105,7 @@ async function listParagraphs(node: JSONContent, ordered: boolean, level: number
 
 async function imageParagraphs(node: JSONContent, assets: Map<string, ImageAsset>): Promise<Paragraph[]> {
   const attrs = normalizeImageAttrs(node);
+  if (!isImageIncluded(attrs, 'print')) return [];
   const asset = assets.get(attrs.src);
   const type = asset ? imageType(asset.mediaType) : null;
   if (!asset || !type) {
@@ -151,7 +153,7 @@ async function blockParagraphs(node: JSONContent, assets: Map<string, ImageAsset
 
 export async function createDocx(options: DocxExportOptions) {
   const chapters = orderedChapters(options.chapters);
-  const assets = await loadImageAssets(chapters);
+  const assets = await loadImageAssets(chapters, 'print');
   const children: Paragraph[] = [
     new Paragraph({ text: options.title, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
     new Paragraph({ text: options.author, alignment: AlignmentType.CENTER }),

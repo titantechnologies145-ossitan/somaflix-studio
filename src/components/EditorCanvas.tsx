@@ -203,7 +203,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
           onClose={() => setShowMediaGallery(false)}
           onRefresh={onRefreshMediaAssets}
           onInsert={(asset) => {
-            const attrs: ImageFigureAttrs = { src: asset.src, alt: asset.name, caption: '', alignment: 'center', width: '100%', layout: 'inline', storagePath: asset.storagePath };
+            const attrs: ImageFigureAttrs = { src: asset.src, alt: asset.name, caption: '', alignment: 'center', width: '100%', layout: 'inline', edition: 'both', printGrayscale: false, storagePath: asset.storagePath };
             if (editor.chain().focus().insertContent({ type: 'imageFigure', attrs }).run()) setShowMediaGallery(false);
           }}
           onDelete={onDeleteMediaAsset}
