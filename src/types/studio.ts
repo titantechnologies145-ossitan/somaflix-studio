@@ -2,7 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 
 export type BinderSection = 'front-matter' | 'body' | 'back-matter';
 export type StudioMode = 'editor' | 'preview';
-export type ReviewPanel = 'comments' | 'preview';
+export type ReviewPanel = 'comments' | 'story-bible' | 'snapshots' | 'preview';
 export type ImageAlignment = 'left' | 'center' | 'right';
 export type ImageWidth = '50%' | '75%' | '100%';
 export type ChapterStatus = 'draft' | 'under_review' | 'locked';
@@ -33,6 +33,19 @@ export interface ChapterSnapshot {
   label: string;
   content: JSONContent;
   wordCount: number;
+  createdAt: string;
+}
+
+export type StoryNoteCategory = 'character' | 'location' | 'timeline' | 'research';
+
+export interface StoryNote {
+  id: string;
+  bookId: string;
+  ownerId: string;
+  category: StoryNoteCategory;
+  title: string;
+  body: string;
+  updatedAt: string;
   createdAt: string;
 }
 

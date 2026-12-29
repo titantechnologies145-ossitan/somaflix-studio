@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import type { Chapter, ChapterSnapshot, ReviewComment, ReviewPanel } from '../types/studio';
+import type { Chapter, ChapterSnapshot, ReviewComment, ReviewPanel, StoryNote, StoryNoteCategory } from '../types/studio';
 import { DevicePreview } from './DevicePreview';
 
 interface ReviewSidebarProps {
@@ -13,9 +13,28 @@ interface ReviewSidebarProps {
   snapshots: ChapterSnapshot[];
   onSaveSnapshot: (label: string) => Promise<void>;
   onRestoreSnapshot: (snapshot: ChapterSnapshot) => Promise<void>;
+  notes: StoryNote[];
+  onCreateNote: (input: Pick<StoryNote, 'category' | 'title' | 'body'>) => Promise<void>;
+  onUpdateNote: (note: StoryNote) => Promise<void>;
+  onDeleteNote: (noteId: string) => Promise<void>;
 }
 
-export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, snapshots, onSaveSnapshot, onRestoreSnapshot }: ReviewSidebarProps) {
+const NOTE_CATEGORIES: Array<{ value: StoryNoteCategory | 'all'; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'character', label: 'Characters' },
+  { value: 'location', label: 'Locations' },
+  { value: 'timeline', label: 'Timeline' },
+  { value: 'research', label: 'Research' },
+];
+
+const NOTE_CATEGORY_LABELS: Record<StoryNoteCategory, string> = {
+  character: 'Character',
+  location: 'Location',
+  timeline: 'Timeline',
+  research: 'Research',
+};
+
+export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, snapshots, onSaveSnapshot, onRestoreSnapshot, notes, onCreateNote, onUpdateNote, onDeleteNote }: ReviewSidebarProps) {
   const [commentScope, setCommentScope] = useState<'chapter' | 'all'>('chapter');
   const [isAddingComment, setIsAddingComment] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
@@ -26,10 +45,25 @@ export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onColla
   const [snapshotBusy, setSnapshotBusy] = useState(false);
   const [restoringSnapshotId, setRestoringSnapshotId] = useState<string | null>(null);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  const [noteCategory, setNoteCategory] = useState<StoryNoteCategory | 'all'>('all');
+  const [noteSearch, setNoteSearch] = useState('');
+  const [isEditingNote, setIsEditingNote] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState<{ category: StoryNoteCategory; title: string; body: string }>({ category: 'character', title: '', body: '' });
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
   const visibleComments = useMemo(
     () => commentScope === 'all' ? comments : comments.filter((comment) => comment.chapterId === chapter.id),
     [chapter.id, commentScope, comments],
   );
+  const visibleNotes = useMemo(() => {
+    const query = noteSearch.trim().toLowerCase();
+    return notes.filter((note) => {
+      const matchesCategory = noteCategory === 'all' || note.category === noteCategory;
+      const matchesSearch = !query || `${note.title} ${note.body}`.toLowerCase().includes(query);
+      return matchesCategory && matchesSearch;
+    });
+  }, [noteCategory, noteSearch, notes]);
 
   const submitComment = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -85,6 +119,59 @@ export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onColla
     }
   };
 
+  const openNewNote = () => {
+    setEditingNoteId(null);
+    setNoteDraft({ category: noteCategory === 'all' ? 'character' : noteCategory, title: '', body: '' });
+    setNoteError(null);
+    setIsEditingNote(true);
+  };
+
+  const openNote = (note: StoryNote) => {
+    setEditingNoteId(note.id);
+    setNoteDraft({ category: note.category, title: note.title, body: note.body });
+    setNoteError(null);
+    setIsEditingNote(true);
+  };
+
+  const submitNote = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!noteDraft.title.trim()) {
+      setNoteError('Add a title before saving this note.');
+      return;
+    }
+    setNoteBusy(true);
+    setNoteError(null);
+    try {
+      const input = { category: noteDraft.category, title: noteDraft.title.trim(), body: noteDraft.body };
+      if (editingNoteId) {
+        const existing = notes.find((note) => note.id === editingNoteId);
+        if (existing) await onUpdateNote({ ...existing, ...input });
+      } else {
+        await onCreateNote(input);
+      }
+      setIsEditingNote(false);
+      setEditingNoteId(null);
+      setNoteDraft({ category: 'character', title: '', body: '' });
+    } catch (error) {
+      setNoteError(error instanceof Error ? error.message : 'Could not save this note.');
+    } finally {
+      setNoteBusy(false);
+    }
+  };
+
+  const deleteNote = async (noteId: string) => {
+    setNoteBusy(true);
+    setNoteError(null);
+    try {
+      await onDeleteNote(noteId);
+      if (editingNoteId === noteId) setIsEditingNote(false);
+    } catch (error) {
+      setNoteError(error instanceof Error ? error.message : 'Could not delete this note.');
+    } finally {
+      setNoteBusy(false);
+    }
+  };
+
   return (
     <aside className="studio-review-sidebar" aria-label="Review and preview">
       <div className="review-sidebar-heading">
@@ -93,6 +180,8 @@ export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onColla
       </div>
       <div className="review-tabs" role="tablist">
         <button className={panel === 'comments' ? 'active' : ''} onClick={() => onPanelChange('comments')} type="button">Comments <span>{visibleComments.filter((comment) => !comment.resolved).length}</span></button>
+        <button className={panel === 'story-bible' ? 'active' : ''} onClick={() => onPanelChange('story-bible')} type="button">Story Bible <span>{notes.length}</span></button>
+        <button className={panel === 'snapshots' ? 'active' : ''} onClick={() => onPanelChange('snapshots')} type="button">Snapshots <span>{snapshots.length}</span></button>
         <button className={panel === 'preview' ? 'active' : ''} onClick={() => onPanelChange('preview')} type="button">Device preview</button>
       </div>
       {panel === 'comments' ? (
@@ -119,21 +208,52 @@ export function ReviewSidebar({ chapter, panel, comments, onPanelChange, onColla
           ) : (
             <button className="add-comment-button" onClick={() => { setCommentError(null); setIsAddingComment(true); }} type="button">＋ Add comment</button>
           )}
-          <section className="snapshot-panel" aria-label="Chapter snapshots">
-            <div className="snapshot-heading"><div><span className="studio-overline">Version history</span><strong>Snapshots</strong></div><span>{snapshots.length}</span></div>
-            <div className="snapshot-composer">
-              <input aria-label="Snapshot label" onChange={(event) => setSnapshotLabel(event.currentTarget.value)} placeholder="Optional label" value={snapshotLabel} />
-              <button disabled={snapshotBusy} onClick={() => void saveSnapshot()} type="button">{snapshotBusy ? 'Saving...' : 'Save snapshot'}</button>
-            </div>
-            {snapshotError && <p className="comment-error" role="alert">{snapshotError}</p>}
-            {snapshots.length ? snapshots.map((snapshot) => (
-              <article className="snapshot-row" key={snapshot.id}>
-                <div><strong>{snapshot.label}</strong><small>{new Date(snapshot.createdAt).toLocaleString()} · {snapshot.wordCount.toLocaleString()} words</small></div>
-                <button disabled={restoringSnapshotId === snapshot.id} onClick={() => void restoreSnapshot(snapshot)} type="button">{restoringSnapshotId === snapshot.id ? 'Restoring...' : 'Restore'}</button>
-              </article>
-            )) : <p className="empty-comments">No snapshots for this chapter yet.</p>}
-          </section>
         </div>
+      ) : panel === 'story-bible' ? (
+        <div className="story-bible-panel">
+          <div className="story-note-toolbar">
+            <div><span className="studio-overline">World building</span><strong>Story Bible</strong></div>
+            <button className="story-note-add" onClick={openNewNote} type="button">＋ Note</button>
+          </div>
+          <input className="story-note-search" aria-label="Search story notes" onChange={(event) => setNoteSearch(event.currentTarget.value)} placeholder="Search notes..." value={noteSearch} />
+          <div className="story-note-filters" role="group" aria-label="Story note category">
+            {NOTE_CATEGORIES.map((category) => <button className={noteCategory === category.value ? 'active' : ''} key={category.value} onClick={() => setNoteCategory(category.value)} type="button">{category.label}</button>)}
+          </div>
+          {isEditingNote && (
+            <form className="story-note-editor" onSubmit={submitNote}>
+              <select aria-label="Note category" onChange={(event) => setNoteDraft((current) => ({ ...current, category: event.currentTarget.value as StoryNoteCategory }))} value={noteDraft.category}>
+                {NOTE_CATEGORIES.filter((category) => category.value !== 'all').map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
+              </select>
+              <input aria-label="Note title" autoFocus onChange={(event) => setNoteDraft((current) => ({ ...current, title: event.currentTarget.value }))} placeholder="Note title" value={noteDraft.title} />
+              <textarea aria-label="Note details" onChange={(event) => setNoteDraft((current) => ({ ...current, body: event.currentTarget.value }))} placeholder="Characters, places, timelines, research..." value={noteDraft.body} />
+              {noteError && <p className="comment-error" role="alert">{noteError}</p>}
+              <div className="story-note-editor-actions"><button onClick={() => setIsEditingNote(false)} type="button">Cancel</button><button disabled={noteBusy || !noteDraft.title.trim()} type="submit">{noteBusy ? 'Saving...' : 'Save note'}</button></div>
+            </form>
+          )}
+          {visibleNotes.length ? visibleNotes.map((note) => (
+            <article className="story-note-card" key={note.id}>
+              <div className="story-note-card-heading"><span className="story-note-category">{NOTE_CATEGORY_LABELS[note.category]}</span><div className="story-note-actions"><button onClick={() => openNote(note)} type="button">Edit</button><button disabled={noteBusy} onClick={() => void deleteNote(note.id)} type="button">Delete</button></div></div>
+              <strong>{note.title}</strong>
+              {note.body && <p>{note.body}</p>}
+              <small>Updated {new Date(note.updatedAt).toLocaleDateString()}</small>
+            </article>
+          )) : <p className="empty-comments">No story notes match this filter.</p>}
+        </div>
+      ) : panel === 'snapshots' ? (
+        <section className="snapshot-panel snapshot-panel-page" aria-label="Chapter snapshots">
+          <div className="snapshot-heading"><div><span className="studio-overline">Version history</span><strong>Snapshots</strong></div><span>{snapshots.length}</span></div>
+          <div className="snapshot-composer">
+            <input aria-label="Snapshot label" onChange={(event) => setSnapshotLabel(event.currentTarget.value)} placeholder="Optional label" value={snapshotLabel} />
+            <button disabled={snapshotBusy} onClick={() => void saveSnapshot()} type="button">{snapshotBusy ? 'Saving...' : 'Save snapshot'}</button>
+          </div>
+          {snapshotError && <p className="comment-error" role="alert">{snapshotError}</p>}
+          {snapshots.length ? snapshots.map((snapshot) => (
+            <article className="snapshot-row" key={snapshot.id}>
+              <div><strong>{snapshot.label}</strong><small>{new Date(snapshot.createdAt).toLocaleString()} · {snapshot.wordCount.toLocaleString()} words</small></div>
+              <button disabled={restoringSnapshotId === snapshot.id} onClick={() => void restoreSnapshot(snapshot)} type="button">{restoringSnapshotId === snapshot.id ? 'Restoring...' : 'Restore'}</button>
+            </article>
+          )) : <p className="empty-comments">No snapshots for this chapter yet.</p>}
+        </section>
       ) : (
         <DevicePreview chapter={chapter} compact />
       )}

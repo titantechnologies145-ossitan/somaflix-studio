@@ -1,10 +1,11 @@
 import type { JSONContent } from '@tiptap/core';
-import type { Chapter, BinderSection, ChapterSnapshot, ChapterStatus, ReviewComment } from '../types/studio';
+import type { Chapter, BinderSection, ChapterSnapshot, ChapterStatus, ReviewComment, StoryNote, StoryNoteCategory } from '../types/studio';
 import { refreshStudioImageUrls } from './storage';
 import { supabase } from './supabase';
 
 export const STUDIO_STATE_KEY = 'somaflix-studio:the-art-of-beginning:v1';
 export const STUDIO_SNAPSHOTS_KEY = `${STUDIO_STATE_KEY}:snapshots`;
+export const STUDIO_STORY_NOTES_KEY = `${STUDIO_STATE_KEY}:story-notes`;
 
 export type SaveStatus = 'saving' | 'saved' | 'error';
 
@@ -321,6 +322,127 @@ export function createLocalChapterSnapshot(chapter: Chapter, label: string): Cha
   };
   writeLocalSnapshots([...readLocalSnapshots(), snapshot]);
   return snapshot;
+}
+
+function normalizeStoryNoteCategory(value: unknown): StoryNoteCategory {
+  return value === 'character' || value === 'location' || value === 'timeline' || value === 'research'
+    ? value
+    : 'research';
+}
+
+function mapStoryNoteRow(row: Record<string, unknown>): StoryNote {
+  const now = new Date().toISOString();
+  return {
+    id: String(row.id),
+    bookId: String(row.book_id ?? 'local-book'),
+    ownerId: String(row.owner_id ?? 'local-owner'),
+    category: normalizeStoryNoteCategory(row.category),
+    title: String(row.title ?? 'Untitled note'),
+    body: String(row.body ?? ''),
+    updatedAt: String(row.updated_at ?? now),
+    createdAt: String(row.created_at ?? now),
+  };
+}
+
+const STORY_NOTE_SELECT = 'id, book_id, owner_id, category, title, body, updated_at, created_at';
+
+export async function loadCloudStoryNotes(context: CloudStudioContext) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('studio_story_notes')
+    .select(STORY_NOTE_SELECT)
+    .eq('book_id', context.bookId)
+    .order('updated_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => mapStoryNoteRow(row as Record<string, unknown>));
+}
+
+export async function createCloudStoryNote(context: CloudStudioContext, input: Pick<StoryNote, 'category' | 'title' | 'body'>) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('studio_story_notes')
+    .insert({
+      book_id: context.bookId,
+      owner_id: context.ownerId,
+      category: input.category,
+      title: input.title.trim(),
+      body: input.body,
+    })
+    .select(STORY_NOTE_SELECT)
+    .single();
+  if (error) throw error;
+  return mapStoryNoteRow(data as Record<string, unknown>);
+}
+
+export async function updateCloudStoryNote(context: CloudStudioContext, note: StoryNote) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('studio_story_notes')
+    .update({ category: note.category, title: note.title.trim(), body: note.body })
+    .eq('id', note.id)
+    .eq('book_id', context.bookId)
+    .select(STORY_NOTE_SELECT)
+    .single();
+  if (error) throw error;
+  return mapStoryNoteRow(data as Record<string, unknown>);
+}
+
+export async function deleteCloudStoryNote(context: CloudStudioContext, noteId: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase
+    .from('studio_story_notes')
+    .delete()
+    .eq('id', noteId)
+    .eq('book_id', context.bookId);
+  if (error) throw error;
+}
+
+function readLocalStoryNotes(): StoryNote[] {
+  try {
+    const raw = window.localStorage.getItem(STUDIO_STORY_NOTES_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((note): note is Record<string, unknown> => Boolean(note) && typeof note === 'object' && typeof (note as Record<string, unknown>).id === 'string')
+      .map((note) => mapStoryNoteRow(note));
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalStoryNotes(notes: StoryNote[]) {
+  window.localStorage.setItem(STUDIO_STORY_NOTES_KEY, JSON.stringify(notes));
+}
+
+export function loadLocalStoryNotes() {
+  return readLocalStoryNotes().sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+}
+
+export function createLocalStoryNote(ownerId: string, bookId: string, input: Pick<StoryNote, 'category' | 'title' | 'body'>) {
+  const now = new Date().toISOString();
+  const note: StoryNote = {
+    id: globalThis.crypto?.randomUUID?.() ?? `local-note-${Date.now()}`,
+    bookId,
+    ownerId,
+    category: input.category,
+    title: input.title.trim(),
+    body: input.body,
+    updatedAt: now,
+    createdAt: now,
+  };
+  writeLocalStoryNotes([...readLocalStoryNotes(), note]);
+  return note;
+}
+
+export function updateLocalStoryNote(note: StoryNote) {
+  const updated: StoryNote = { ...note, title: note.title.trim(), updatedAt: new Date().toISOString() };
+  writeLocalStoryNotes(readLocalStoryNotes().map((item) => item.id === note.id ? updated : item));
+  return updated;
+}
+
+export function deleteLocalStoryNote(noteId: string) {
+  writeLocalStoryNotes(readLocalStoryNotes().filter((note) => note.id !== noteId));
 }
 
 export async function createCloudComment(context: CloudStudioContext, chapterId: string, authorName: string, body: string, chapterTitle: string) {

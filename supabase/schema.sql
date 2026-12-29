@@ -77,6 +77,20 @@ create table if not exists public.studio_chapter_snapshots (
 create index if not exists studio_chapter_snapshots_chapter_created_idx
   on public.studio_chapter_snapshots (chapter_id, created_at desc);
 
+create table if not exists public.studio_story_notes (
+  id uuid primary key default gen_random_uuid(),
+  book_id uuid not null references public.studio_books(id) on delete cascade,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  category text not null check (category in ('character', 'location', 'timeline', 'research')),
+  title text not null,
+  body text not null default '',
+  updated_at timestamptz not null default timezone('utc', now()),
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists studio_story_notes_book_category_idx
+  on public.studio_story_notes (book_id, category, updated_at desc);
+
 create or replace function public.studio_set_updated_at()
 returns trigger
 language plpgsql
@@ -97,10 +111,16 @@ create trigger studio_chapters_set_updated_at
 before update on public.studio_chapters
 for each row execute function public.studio_set_updated_at();
 
+drop trigger if exists studio_story_notes_set_updated_at on public.studio_story_notes;
+create trigger studio_story_notes_set_updated_at
+before update on public.studio_story_notes
+for each row execute function public.studio_set_updated_at();
+
 alter table public.studio_books enable row level security;
 alter table public.studio_chapters enable row level security;
 alter table public.studio_comments enable row level security;
 alter table public.studio_chapter_snapshots enable row level security;
+alter table public.studio_story_notes enable row level security;
 
 drop policy if exists "Studio owners can read books" on public.studio_books;
 create policy "Studio owners can read books"
@@ -212,6 +232,39 @@ with check (owner_id = auth.uid() and exists (
 drop policy if exists "Studio owners can delete chapter snapshots" on public.studio_chapter_snapshots;
 create policy "Studio owners can delete chapter snapshots"
 on public.studio_chapter_snapshots for delete to authenticated
+using (owner_id = auth.uid());
+
+drop policy if exists "Studio owners can read story notes" on public.studio_story_notes;
+create policy "Studio owners can read story notes"
+on public.studio_story_notes for select to authenticated
+using (owner_id = auth.uid());
+
+drop policy if exists "Studio owners can create story notes" on public.studio_story_notes;
+create policy "Studio owners can create story notes"
+on public.studio_story_notes for insert to authenticated
+with check (owner_id = auth.uid() and exists (
+  select 1 from public.studio_books
+  where public.studio_books.id = studio_story_notes.book_id
+    and public.studio_books.owner_id = auth.uid()
+));
+
+drop policy if exists "Studio owners can update story notes" on public.studio_story_notes;
+create policy "Studio owners can update story notes"
+on public.studio_story_notes for update to authenticated
+using (owner_id = auth.uid() and exists (
+  select 1 from public.studio_books
+  where public.studio_books.id = studio_story_notes.book_id
+    and public.studio_books.owner_id = auth.uid()
+))
+with check (owner_id = auth.uid() and exists (
+  select 1 from public.studio_books
+  where public.studio_books.id = studio_story_notes.book_id
+    and public.studio_books.owner_id = auth.uid()
+));
+
+drop policy if exists "Studio owners can delete story notes" on public.studio_story_notes;
+create policy "Studio owners can delete story notes"
+on public.studio_story_notes for delete to authenticated
 using (owner_id = auth.uid());
 
 -- Private bucket. Store objects as <auth.uid()>/<uuid>-<filename>.

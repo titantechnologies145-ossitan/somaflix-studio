@@ -5,18 +5,26 @@ import { ReviewSidebar } from './components/ReviewSidebar';
 import { TopBar } from './components/TopBar';
 import { mockChapters, mockComments } from './mock/studioData';
 import type { JSONContent } from '@tiptap/core';
-import type { BinderSection, ChapterSnapshot, ChapterStatus, ReviewComment, ReviewPanel, StudioMode } from './types/studio';
+import type { BinderSection, ChapterSnapshot, ChapterStatus, ReviewComment, ReviewPanel, StoryNote, StudioMode } from './types/studio';
 import { ObjectUrlRegistry } from './editor/objectUrlRegistry';
 import {
   createCloudComment,
   createCloudChapterSnapshot,
+  createCloudStoryNote,
   createLocalChapterSnapshot,
+  createLocalStoryNote,
+  deleteCloudStoryNote,
+  deleteLocalStoryNote,
   loadCloudChapterSnapshots,
+  loadCloudStoryNotes,
   loadCloudStudioState,
   loadLocalChapterSnapshots,
+  loadLocalStoryNotes,
   loadStudioState,
   saveCloudStudioState,
   saveStudioState,
+  updateCloudStoryNote,
+  updateLocalStoryNote,
   updateCloudComment,
   type CloudStudioContext,
   type SaveStatus,
@@ -38,6 +46,7 @@ export default function App() {
   const [chapters, setChapters] = useState(initialState.chapters);
   const [comments, setComments] = useState<ReviewComment[]>(cloudMode ? [] : mockComments);
   const [snapshots, setSnapshots] = useState<ChapterSnapshot[]>([]);
+  const [storyNotes, setStoryNotes] = useState<StoryNote[]>([]);
   const [cloudContext, setCloudContext] = useState<CloudStudioContext | null>(null);
   const [ownerName, setOwnerName] = useState('You');
   const [cloudReady, setCloudReady] = useState(!cloudMode);
@@ -179,6 +188,27 @@ export default function App() {
     return () => { cancelled = true; };
   }, [activeChapter.id, cloudContext, cloudMode, cloudReady]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const loadStoryNotes = async () => {
+      if (cloudMode && cloudContext && cloudReady) {
+        try {
+          const loaded = await loadCloudStoryNotes(cloudContext);
+          if (!cancelled) setStoryNotes(loaded);
+        } catch (error) {
+          if (!cancelled) {
+            setCloudError(error instanceof Error ? error.message : 'Could not load Story Bible notes.');
+            setStoryNotes(loadLocalStoryNotes());
+          }
+        }
+        return;
+      }
+      setStoryNotes(loadLocalStoryNotes());
+    };
+    void loadStoryNotes();
+    return () => { cancelled = true; };
+  }, [cloudContext, cloudMode, cloudReady]);
+
   const updateChapterDocument = (chapterId: string, content: JSONContent, wordCount: number) => {
     setChapters((currentChapters) => currentChapters.map((chapter) => (
       chapter.id === chapterId ? { ...chapter, content, wordCount } : chapter
@@ -275,6 +305,62 @@ export default function App() {
     setEditorRevision((revision) => revision + 1);
   };
 
+  const createStoryNote = async (input: Pick<StoryNote, 'category' | 'title' | 'body'>) => {
+    if (!input.title.trim()) throw new Error('Add a title before saving this note.');
+    if (cloudMode && cloudContext) {
+      try {
+        setSaveStatus('saving');
+        const note = await createCloudStoryNote(cloudContext, input);
+        setStoryNotes((current) => [note, ...current]);
+        setCloudError(null);
+        setSaveStatus('saved');
+        return;
+      } catch (error) {
+        setCloudError(error instanceof Error ? error.message : 'Could not save this note to the cloud.');
+        setSaveStatus('error');
+      }
+    }
+    const note = createLocalStoryNote(cloudContext?.ownerId ?? 'local-owner', cloudContext?.bookId ?? 'local-book', input);
+    setStoryNotes((current) => [note, ...current]);
+  };
+
+  const updateStoryNote = async (note: StoryNote) => {
+    if (cloudMode && cloudContext && note.bookId === cloudContext.bookId) {
+      try {
+        setSaveStatus('saving');
+        const updated = await updateCloudStoryNote(cloudContext, note);
+        setStoryNotes((current) => current.map((item) => item.id === updated.id ? updated : item));
+        setCloudError(null);
+        setSaveStatus('saved');
+        return;
+      } catch (error) {
+        setCloudError(error instanceof Error ? error.message : 'Could not update this note in the cloud.');
+        setSaveStatus('error');
+      }
+    }
+    const updated = updateLocalStoryNote(note);
+    setStoryNotes((current) => current.map((item) => item.id === updated.id ? updated : item));
+  };
+
+  const deleteStoryNote = async (noteId: string) => {
+    const note = storyNotes.find((item) => item.id === noteId);
+    if (cloudMode && cloudContext && note?.bookId === cloudContext.bookId) {
+      try {
+        setSaveStatus('saving');
+        await deleteCloudStoryNote(cloudContext, noteId);
+        setStoryNotes((current) => current.filter((item) => item.id !== noteId));
+        setCloudError(null);
+        setSaveStatus('saved');
+        return;
+      } catch (error) {
+        setCloudError(error instanceof Error ? error.message : 'Could not delete this note from the cloud.');
+        setSaveStatus('error');
+      }
+    }
+    deleteLocalStoryNote(noteId);
+    setStoryNotes((current) => current.filter((item) => item.id !== noteId));
+  };
+
   const exportBook = async () => {
     setExportError(null);
     setIsExporting(true);
@@ -298,7 +384,7 @@ export default function App() {
         {rightCollapsed ? (
           <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar">←<span>Review</span></button>
         ) : (
-          <ReviewSidebar chapter={activeChapter} panel={reviewPanel} comments={comments} snapshots={snapshots} onPanelChange={setReviewPanel} onCollapse={() => setRightCollapsed(true)} onAddComment={addComment} onResolveComment={resolveComment} onSaveSnapshot={saveSnapshot} onRestoreSnapshot={restoreSnapshot} />
+          <ReviewSidebar chapter={activeChapter} panel={reviewPanel} comments={comments} snapshots={snapshots} notes={storyNotes} onPanelChange={setReviewPanel} onCollapse={() => setRightCollapsed(true)} onAddComment={addComment} onResolveComment={resolveComment} onSaveSnapshot={saveSnapshot} onRestoreSnapshot={restoreSnapshot} onCreateNote={createStoryNote} onUpdateNote={updateStoryNote} onDeleteNote={deleteStoryNote} />
         )}
       </div>
     </div>
