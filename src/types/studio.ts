@@ -36,6 +36,7 @@ export interface Chapter {
   content: JSONContent;
   wordCount: number;
   status: ChapterStatus;
+  updatedAt?: string;
 }
 
 export interface ChapterSnapshot {

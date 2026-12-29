@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChapterBinder } from './components/ChapterBinder';
 import { EditorCanvas } from './components/EditorCanvas';
+import { ConflictPrompt } from './components/ConflictPrompt';
 import { ReviewSidebar } from './components/ReviewSidebar';
 import { TopBar } from './components/TopBar';
 import { mockChapters, mockComments } from './mock/studioData';
 import type { JSONContent } from '@tiptap/core';
-import type { BinderSection, ChapterSnapshot, ChapterStatus, ReviewComment, ReviewPanel, StoryNote, StudioMediaAsset, StudioMode } from './types/studio';
+import type { BinderSection, Chapter, ChapterSnapshot, ChapterStatus, ReviewComment, ReviewPanel, StoryNote, StudioMediaAsset, StudioMode } from './types/studio';
 import { ObjectUrlRegistry } from './editor/objectUrlRegistry';
 import {
   createCloudComment,
@@ -34,9 +35,42 @@ import { createEpub, downloadEpub } from './export/epub';
 import { createDocx, downloadDocx } from './export/docx';
 import { printBook } from './export/pdf';
 import { deleteStudioImage, listStudioImages, mergeStudioMediaAssets } from './lib/storage';
+import {
+  cacheBookDraft,
+  cacheChapterDraft,
+  listPendingOfflineOperations,
+  loadOfflineStudioDraft,
+  queueOfflineOperation,
+  removePendingOfflineOperation,
+  type OfflineChapterDraft,
+  type OfflineStudioDraft,
+} from './lib/offlineCache';
 
 const BOOK_TITLE = 'The Art of Beginning';
 const BOOK_AUTHOR = 'SomaFlix author';
+
+type SyncState = 'local' | 'offline' | 'syncing' | 'synced' | 'conflict';
+
+interface ChapterConflict {
+  local: OfflineChapterDraft;
+  remote: Chapter;
+}
+
+function browserIsOnline() {
+  return typeof navigator === 'undefined' || navigator.onLine;
+}
+
+function chapterFromOfflineDraft(draft: OfflineChapterDraft): Chapter {
+  return {
+    id: draft.id,
+    title: draft.title,
+    section: draft.section,
+    status: draft.status,
+    wordCount: draft.wordCount,
+    content: draft.content,
+    updatedAt: draft.syncedAt ?? undefined,
+  };
+}
 
 export default function App() {
   const initialState = useMemo(() => loadStudioState({
@@ -53,6 +87,8 @@ export default function App() {
   const [listedMediaAssets, setListedMediaAssets] = useState<StudioMediaAsset[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
+  const [syncState, setSyncState] = useState<SyncState>(cloudMode ? (browserIsOnline() ? 'syncing' : 'offline') : 'local');
+  const [chapterConflict, setChapterConflict] = useState<ChapterConflict | null>(null);
   const [cloudContext, setCloudContext] = useState<CloudStudioContext | null>(null);
   const [ownerName, setOwnerName] = useState('You');
   const [cloudReady, setCloudReady] = useState(!cloudMode);
@@ -68,14 +104,93 @@ export default function App() {
   const [exportError, setExportError] = useState<string | null>(null);
   const cloudLoadStartedFor = useRef<string | null>(null);
   const skipNextCloudSave = useRef(false);
+  const pendingLocalChanges = useRef(false);
+  const chaptersRef = useRef(chapters);
+  const offlineDraftRef = useRef<OfflineStudioDraft | null>(null);
+  const offlineDraftPromise = useRef<Promise<OfflineStudioDraft> | null>(null);
+  const getOfflineDraft = () => {
+    if (!offlineDraftPromise.current) offlineDraftPromise.current = loadOfflineStudioDraft();
+    return offlineDraftPromise.current;
+  };
   const activeChapter = useMemo(() => chapters.find((chapter) => chapter.id === activeChapterId) ?? chapters[0], [activeChapterId, chapters]);
   const mediaAssets = useMemo(() => mergeStudioMediaAssets(chapters, listedMediaAssets), [chapters, listedMediaAssets]);
+
+  useEffect(() => {
+    chaptersRef.current = chapters;
+  }, [chapters]);
 
   useEffect(() => {
     objectUrls.current.sync(chapters.map((chapter) => chapter.content));
   }, [chapters]);
 
   useEffect(() => () => objectUrls.current.dispose(), []);
+
+  useEffect(() => {
+    if (cloudMode) return undefined;
+    let cancelled = false;
+    void getOfflineDraft().then((draft) => {
+      if (cancelled || !draft.book || draft.book.id !== 'local-book' || !draft.chapters.length) return;
+      offlineDraftRef.current = draft;
+      const cachedChapters = draft.chapters.map(chapterFromOfflineDraft);
+      setBookTitle(draft.book.title || BOOK_TITLE);
+      setChapters(cachedChapters);
+      setActiveChapterId((currentId) => cachedChapters.some((chapter) => chapter.id === currentId) ? currentId : cachedChapters[0]?.id ?? currentId);
+      if (draft.chapters.some((chapter) => chapter.dirty)) {
+        pendingLocalChanges.current = true;
+        setSyncState(cloudMode && !browserIsOnline() ? 'offline' : cloudMode ? 'syncing' : 'local');
+      }
+      setEditorRevision((revision) => revision + 1);
+    }).catch(() => {
+      // IndexedDB is an enhancement; localStorage remains the fallback.
+    });
+    return () => { cancelled = true; };
+  }, [cloudMode]);
+
+  const cacheCurrentDraft = useCallback(async (title: string, nextChapters: Chapter[], dirty: boolean, syncedAt?: string) => {
+    const now = new Date().toISOString();
+    const bookId = cloudContext?.bookId ?? offlineDraftRef.current?.book?.id ?? 'local-book';
+    const ownerId = cloudContext?.ownerId ?? offlineDraftRef.current?.book?.ownerId ?? 'local-owner';
+    await cacheBookDraft({
+      id: bookId,
+      ownerId,
+      title,
+      localUpdatedAt: now,
+      syncedAt: syncedAt ?? offlineDraftRef.current?.book?.syncedAt ?? null,
+      dirty,
+    });
+    const priorChapters = new Map((offlineDraftRef.current?.chapters ?? []).map((chapter) => [chapter.id, chapter]));
+    const positions: Record<BinderSection, number> = { 'front-matter': 0, body: 0, 'back-matter': 0 };
+    const draftChapters = nextChapters.map((chapter) => {
+      const prior = priorChapters.get(chapter.id);
+      const chapterSyncedAt = dirty ? prior?.syncedAt ?? chapter.updatedAt ?? null : syncedAt ?? chapter.updatedAt ?? now;
+      return {
+        id: chapter.id,
+        bookId,
+        title: chapter.title,
+        section: chapter.section,
+        sortOrder: positions[chapter.section]++,
+        status: chapter.status,
+        wordCount: chapter.wordCount,
+        content: chapter.content,
+        localUpdatedAt: now,
+        syncedAt: chapterSyncedAt,
+        dirty,
+      };
+    });
+    await Promise.all(draftChapters.map((draft) => cacheChapterDraft(draft)));
+    offlineDraftRef.current = {
+      book: { id: bookId, ownerId, title, localUpdatedAt: now, syncedAt: syncedAt ?? offlineDraftRef.current?.book?.syncedAt ?? null, dirty },
+      chapters: draftChapters,
+    };
+  }, [cloudContext]);
+
+  useEffect(() => {
+    if (cloudMode && !cloudContext && !offlineDraftRef.current?.book) return undefined;
+    const timer = window.setTimeout(() => {
+      void cacheCurrentDraft(bookTitle, chapters, cloudMode ? pendingLocalChanges.current : false);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [bookTitle, chapters, cloudMode, cacheCurrentDraft]);
 
   useEffect(() => {
     const client = supabase;
@@ -89,6 +204,7 @@ export default function App() {
       if (sessionError || !user) {
         setCloudError(sessionError?.message ?? 'No authenticated Studio user was found.');
         setSaveStatus('error');
+        setSyncState(browserIsOnline() ? 'conflict' : 'offline');
         return;
       }
       if (cloudLoadStartedFor.current === user.id) return;
@@ -96,6 +212,9 @@ export default function App() {
       setOwnerName(String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? user.email ?? 'You'));
       setSaveStatus('saving');
       try {
+        const loadedOfflineDraft = await getOfflineDraft();
+        const offlineDraft = loadedOfflineDraft.book?.ownerId === user.id ? loadedOfflineDraft : { book: null, chapters: [] };
+        if (offlineDraft.book) offlineDraftRef.current = offlineDraft;
         const snapshot = await loadCloudStudioState(user.id, {
           bookTitle: BOOK_TITLE,
           author: BOOK_AUTHOR,
@@ -103,13 +222,29 @@ export default function App() {
           chapters: mockChapters,
         });
         if (cancelled) return;
+        const remoteById = new Map(snapshot.chapters.map((chapter) => [chapter.id, chapter]));
+        const dirtyLocalChapters = (offlineDraft.book?.dirty ? offlineDraft.chapters : offlineDraft.chapters.filter((chapter) => chapter.dirty));
+        const conflicts = dirtyLocalChapters
+          .map((local) => ({ local, remote: remoteById.get(local.id) }))
+          .filter((item): item is { local: OfflineChapterDraft; remote: Chapter } => Boolean(item.remote && item.local.syncedAt && item.remote.updatedAt && new Date(item.remote.updatedAt).getTime() > new Date(item.local.syncedAt).getTime()));
+        const localById = new Map(dirtyLocalChapters.map((chapter) => [chapter.id, chapter]));
+        const hydratedChapters = snapshot.chapters.map((remote) => localById.has(remote.id) ? chapterFromOfflineDraft(localById.get(remote.id) as OfflineChapterDraft) : remote);
+        const remoteIds = new Set(snapshot.chapters.map((chapter) => chapter.id));
+        dirtyLocalChapters.filter((local) => !remoteIds.has(local.id)).forEach((local) => hydratedChapters.push(chapterFromOfflineDraft(local)));
         skipNextCloudSave.current = true;
-        setBookTitle(snapshot.bookTitle);
-        setChapters(snapshot.chapters);
+        pendingLocalChanges.current = dirtyLocalChapters.length > 0;
+        setBookTitle(offlineDraft.book?.dirty ? offlineDraft.book.title : snapshot.bookTitle);
+        setChapters(hydratedChapters);
         setEditorRevision((revision) => revision + 1);
         setComments(snapshot.comments);
         setCloudContext(snapshot.context);
-        setActiveChapterId((currentId) => snapshot.chapters.some((chapter) => chapter.id === currentId) ? currentId : snapshot.chapters[0]?.id ?? currentId);
+        setActiveChapterId((currentId) => hydratedChapters.some((chapter) => chapter.id === currentId) ? currentId : hydratedChapters[0]?.id ?? currentId);
+        if (conflicts[0]) {
+          setChapterConflict(conflicts[0]);
+          setSyncState('conflict');
+        } else {
+          setSyncState(browserIsOnline() ? pendingLocalChanges.current ? 'syncing' : 'synced' : 'offline');
+        }
         setCloudError(null);
         setCloudReady(true);
         setSaveStatus('saved');
@@ -145,20 +280,44 @@ export default function App() {
       skipNextCloudSave.current = false;
       return undefined;
     }
+    if (!browserIsOnline()) {
+      setSyncState('offline');
+      const timer = window.setTimeout(() => {
+        void queueOfflineOperation({
+          type: 'chapter_upsert',
+          bookId: cloudContext.bookId,
+          payload: { bookTitle, chapters },
+        });
+      }, 650);
+      return () => window.clearTimeout(timer);
+    }
     setSaveStatus('saving');
+    setSyncState('syncing');
+    const chaptersAtSave = chapters;
+    const titleAtSave = bookTitle;
     const timer = window.setTimeout(() => {
-      void saveCloudStudioState(cloudContext, bookTitle, chapters)
-        .then(() => {
+      void saveCloudStudioState(cloudContext, titleAtSave, chaptersAtSave)
+        .then(({ syncedAt }) => {
           setCloudError(null);
+          if (chaptersRef.current === chaptersAtSave) {
+            pendingLocalChanges.current = false;
+            void cacheCurrentDraft(titleAtSave, chaptersAtSave, false, syncedAt);
+          }
           setSaveStatus('saved');
+          setSyncState('synced');
         })
         .catch((error: unknown) => {
           setCloudError(error instanceof Error ? error.message : 'Could not save your Studio workspace.');
           setSaveStatus('error');
+          setSyncState(browserIsOnline() ? 'conflict' : 'offline');
+          if (!browserIsOnline()) {
+            setSyncState('offline');
+            void queueOfflineOperation({ type: 'chapter_upsert', bookId: cloudContext.bookId, payload: { bookTitle: titleAtSave, chapters: chaptersAtSave } });
+          }
         });
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [bookTitle, chapters, cloudContext, cloudMode, cloudReady]);
+  }, [bookTitle, chapters, cloudContext, cloudMode, cloudReady, cacheCurrentDraft]);
 
   useEffect(() => {
     if (cloudMode) return undefined;
@@ -245,19 +404,80 @@ export default function App() {
     }
   };
 
+  const flushQueuedChanges = useCallback(async () => {
+    if (!cloudMode || !cloudReady || !cloudContext || !browserIsOnline()) return;
+    const operations = await listPendingOfflineOperations(cloudContext.bookId);
+    if (!operations.length) {
+      if (!chapterConflict) setSyncState('synced');
+      return;
+    }
+    setSyncState('syncing');
+    for (const operation of operations) {
+      try {
+        if (operation.type === 'chapter_upsert') {
+          const payload = operation.payload as { bookTitle: string; chapters: Chapter[] };
+          const result = await saveCloudStudioState(cloudContext, payload.bookTitle, payload.chapters);
+          pendingLocalChanges.current = false;
+          await cacheCurrentDraft(payload.bookTitle, payload.chapters, false, result.syncedAt);
+        } else if (operation.type === 'snapshot_create') {
+          const payload = operation.payload as { chapter: Chapter; label: string };
+          await createCloudChapterSnapshot(cloudContext, payload.chapter, payload.label);
+        } else if (operation.type === 'comment_mutation') {
+          const payload = operation.payload as { kind: 'create' | 'resolve'; chapterId: string; body?: string; authorName?: string; chapterTitle?: string; commentId?: string; resolved?: boolean };
+          if (payload.kind === 'create') await createCloudComment(cloudContext, payload.chapterId, payload.authorName ?? ownerName, payload.body ?? '', payload.chapterTitle ?? 'Chapter');
+          else if (payload.commentId) await updateCloudComment(cloudContext, payload.commentId, Boolean(payload.resolved));
+        } else if (operation.type === 'story_note_mutation') {
+          const payload = operation.payload as { kind: 'create' | 'update' | 'delete'; note?: StoryNote; noteId?: string; input?: Pick<StoryNote, 'category' | 'title' | 'body'> };
+          if (payload.kind === 'create' && payload.input) await createCloudStoryNote(cloudContext, payload.input);
+          if (payload.kind === 'update' && payload.note) await updateCloudStoryNote(cloudContext, payload.note);
+          if (payload.kind === 'delete' && payload.noteId) await deleteCloudStoryNote(cloudContext, payload.noteId);
+        }
+        await removePendingOfflineOperation(operation.id);
+      } catch (error) {
+        setCloudError(error instanceof Error ? error.message : 'Some offline changes could not be synced.');
+        setSyncState('conflict');
+        return;
+      }
+    }
+    setSaveStatus('saved');
+    setSyncState(chapterConflict ? 'conflict' : 'synced');
+  }, [cacheCurrentDraft, chapterConflict, cloudContext, cloudMode, cloudReady, ownerName]);
+
+  useEffect(() => {
+    const handleOffline = () => {
+      if (cloudMode) setSyncState('offline');
+    };
+    const handleOnline = () => {
+      if (cloudMode) {
+        setSyncState('syncing');
+        void flushQueuedChanges();
+      }
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    if (cloudMode && cloudContext && browserIsOnline()) void flushQueuedChanges();
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [cloudContext, cloudMode, flushQueuedChanges]);
+
   const updateChapterDocument = (chapterId: string, content: JSONContent, wordCount: number) => {
+    pendingLocalChanges.current = true;
     setChapters((currentChapters) => currentChapters.map((chapter) => (
-      chapter.id === chapterId ? { ...chapter, content, wordCount } : chapter
+      chapter.id === chapterId ? { ...chapter, content, wordCount, updatedAt: new Date().toISOString() } : chapter
     )));
   };
 
   const updateChapterStatus = (chapterId: string, status: ChapterStatus) => {
+    pendingLocalChanges.current = true;
     setChapters((currentChapters) => currentChapters.map((chapter) => (
-      chapter.id === chapterId ? { ...chapter, status } : chapter
+      chapter.id === chapterId ? { ...chapter, status, updatedAt: new Date().toISOString() } : chapter
     )));
   };
 
   const reorderChapter = (chapterId: string, targetSection: BinderSection, targetIndex: number) => {
+    pendingLocalChanges.current = true;
     setChapters((currentChapters) => {
       const movingChapter = currentChapters.find((chapter) => chapter.id === chapterId);
       if (!movingChapter) return currentChapters;
@@ -268,7 +488,7 @@ export default function App() {
         body: remaining.filter((chapter) => chapter.section === 'body'),
         'back-matter': remaining.filter((chapter) => chapter.section === 'back-matter'),
       };
-      const nextChapter = { ...movingChapter, section: targetSection };
+      const nextChapter = { ...movingChapter, section: targetSection, updatedAt: new Date().toISOString() };
       const destination = grouped[targetSection];
       const sourceIndex = currentChapters
         .filter((chapter) => chapter.section === movingChapter.section)
@@ -284,14 +504,7 @@ export default function App() {
   const addComment = async (chapterId: string, body: string) => {
     const chapter = chapters.find((item) => item.id === chapterId);
     if (!chapter) throw new Error('Chapter not found.');
-    if (cloudMode && cloudContext) {
-      setSaveStatus('saving');
-      const comment = await createCloudComment(cloudContext, chapterId, ownerName, body, chapter.title);
-      setComments((current) => [...current, comment]);
-      setSaveStatus('saved');
-      return;
-    }
-    setComments((current) => [...current, {
+    const localComment = {
       id: globalThis.crypto?.randomUUID?.() ?? `local-comment-${Date.now()}`,
       chapterId,
       author: ownerName,
@@ -300,13 +513,33 @@ export default function App() {
       body,
       timestamp: 'Just now',
       resolved: false,
-    }]);
+    };
+    if (cloudMode && cloudContext) {
+      if (!browserIsOnline()) {
+        setComments((current) => [...current, localComment]);
+        await queueOfflineOperation({ type: 'comment_mutation', bookId: cloudContext.bookId, chapterId, payload: { kind: 'create', chapterId, body, authorName: ownerName, chapterTitle: chapter.title } });
+        setSyncState('offline');
+        return;
+      }
+      setSaveStatus('saving');
+      const comment = await createCloudComment(cloudContext, chapterId, ownerName, body, chapter.title);
+      setComments((current) => [...current, comment]);
+      setSaveStatus('saved');
+      return;
+    }
+    setComments((current) => [...current, localComment]);
   };
 
   const resolveComment = async (commentId: string, resolved: boolean) => {
     const comment = comments.find((item) => item.id === commentId);
     if (!comment) return;
     if (cloudMode && cloudContext) {
+      if (!browserIsOnline()) {
+        setComments((current) => current.map((item) => item.id === commentId ? { ...item, resolved } : item));
+        await queueOfflineOperation({ type: 'comment_mutation', bookId: cloudContext.bookId, chapterId: comment.chapterId, payload: { kind: 'resolve', chapterId: comment.chapterId, commentId, resolved } });
+        setSyncState('offline');
+        return;
+      }
       setSaveStatus('saving');
       await updateCloudComment(cloudContext, commentId, resolved);
       setSaveStatus('saved');
@@ -318,6 +551,13 @@ export default function App() {
     const chapter = chapters.find((item) => item.id === activeChapter.id);
     if (!chapter) throw new Error('Chapter not found.');
     setSaveStatus('saving');
+    if (cloudMode && cloudContext && !browserIsOnline()) {
+      const snapshot = createLocalChapterSnapshot(chapter, label);
+      setSnapshots((current) => [snapshot, ...current]);
+      await queueOfflineOperation({ type: 'snapshot_create', bookId: cloudContext.bookId, chapterId: chapter.id, payload: { chapter, label } });
+      setSyncState('offline');
+      return;
+    }
     const snapshot = cloudMode && cloudContext
       ? await createCloudChapterSnapshot(cloudContext, chapter, label)
       : createLocalChapterSnapshot(chapter, label);
@@ -331,18 +571,26 @@ export default function App() {
     // Keep a safety point before every restore. This protects edits made after
     // the last debounce or edits that were not yet synced when restore starts.
     const safetyLabel = `Auto-safety before restoring ${snapshot.label}`;
-    const safetySnapshot = cloudMode && cloudContext
+    const safetySnapshot = cloudMode && cloudContext && browserIsOnline()
       ? await createCloudChapterSnapshot(cloudContext, currentChapter, safetyLabel)
       : createLocalChapterSnapshot(currentChapter, safetyLabel);
     setSnapshots((current) => [safetySnapshot, ...current]);
+    pendingLocalChanges.current = true;
     setChapters((current) => current.map((chapter) => chapter.id === snapshot.chapterId
-      ? { ...chapter, content: snapshot.content, wordCount: snapshot.wordCount }
+      ? { ...chapter, content: snapshot.content, wordCount: snapshot.wordCount, updatedAt: new Date().toISOString() }
       : chapter));
     setEditorRevision((revision) => revision + 1);
   };
 
   const createStoryNote = async (input: Pick<StoryNote, 'category' | 'title' | 'body'>) => {
     if (!input.title.trim()) throw new Error('Add a title before saving this note.');
+    if (cloudMode && cloudContext && !browserIsOnline()) {
+      const note = createLocalStoryNote(cloudContext.ownerId, cloudContext.bookId, input);
+      setStoryNotes((current) => [note, ...current]);
+      await queueOfflineOperation({ type: 'story_note_mutation', bookId: cloudContext.bookId, payload: { kind: 'create', input } });
+      setSyncState('offline');
+      return;
+    }
     if (cloudMode && cloudContext) {
       try {
         setSaveStatus('saving');
@@ -354,6 +602,13 @@ export default function App() {
       } catch (error) {
         setCloudError(error instanceof Error ? error.message : 'Could not save this note to the cloud.');
         setSaveStatus('error');
+        if (!browserIsOnline()) {
+          const note = createLocalStoryNote(cloudContext.ownerId, cloudContext.bookId, input);
+          setStoryNotes((current) => [note, ...current]);
+          await queueOfflineOperation({ type: 'story_note_mutation', bookId: cloudContext.bookId, payload: { kind: 'create', input } });
+          setSyncState('offline');
+          return;
+        }
       }
     }
     const note = createLocalStoryNote(cloudContext?.ownerId ?? 'local-owner', cloudContext?.bookId ?? 'local-book', input);
@@ -361,6 +616,13 @@ export default function App() {
   };
 
   const updateStoryNote = async (note: StoryNote) => {
+    if (cloudMode && cloudContext && note.bookId === cloudContext.bookId && !browserIsOnline()) {
+      const updated = updateLocalStoryNote(note);
+      setStoryNotes((current) => current.map((item) => item.id === updated.id ? updated : item));
+      await queueOfflineOperation({ type: 'story_note_mutation', bookId: cloudContext.bookId, payload: { kind: 'update', note } });
+      setSyncState('offline');
+      return;
+    }
     if (cloudMode && cloudContext && note.bookId === cloudContext.bookId) {
       try {
         setSaveStatus('saving');
@@ -372,6 +634,13 @@ export default function App() {
       } catch (error) {
         setCloudError(error instanceof Error ? error.message : 'Could not update this note in the cloud.');
         setSaveStatus('error');
+        if (!browserIsOnline()) {
+          const updated = updateLocalStoryNote(note);
+          setStoryNotes((current) => current.map((item) => item.id === updated.id ? updated : item));
+          await queueOfflineOperation({ type: 'story_note_mutation', bookId: cloudContext.bookId, payload: { kind: 'update', note } });
+          setSyncState('offline');
+          return;
+        }
       }
     }
     const updated = updateLocalStoryNote(note);
@@ -380,6 +649,13 @@ export default function App() {
 
   const deleteStoryNote = async (noteId: string) => {
     const note = storyNotes.find((item) => item.id === noteId);
+    if (cloudMode && cloudContext && note?.bookId === cloudContext.bookId && !browserIsOnline()) {
+      deleteLocalStoryNote(noteId);
+      setStoryNotes((current) => current.filter((item) => item.id !== noteId));
+      await queueOfflineOperation({ type: 'story_note_mutation', bookId: cloudContext.bookId, payload: { kind: 'delete', noteId } });
+      setSyncState('offline');
+      return;
+    }
     if (cloudMode && cloudContext && note?.bookId === cloudContext.bookId) {
       try {
         setSaveStatus('saving');
@@ -391,10 +667,45 @@ export default function App() {
       } catch (error) {
         setCloudError(error instanceof Error ? error.message : 'Could not delete this note from the cloud.');
         setSaveStatus('error');
+        if (!browserIsOnline()) {
+          deleteLocalStoryNote(noteId);
+          setStoryNotes((current) => current.filter((item) => item.id !== noteId));
+          await queueOfflineOperation({ type: 'story_note_mutation', bookId: cloudContext.bookId, payload: { kind: 'delete', noteId } });
+          setSyncState('offline');
+          return;
+        }
       }
     }
     deleteLocalStoryNote(noteId);
     setStoryNotes((current) => current.filter((item) => item.id !== noteId));
+  };
+
+  const keepLocalConflictDraft = () => {
+    if (!chapterConflict) return;
+    pendingLocalChanges.current = true;
+    setChapterConflict(null);
+    setSyncState(browserIsOnline() ? 'syncing' : 'offline');
+    setChapters((current) => current.map((chapter) => chapter.id === chapterConflict.local.id
+      ? { ...chapter, updatedAt: new Date().toISOString() }
+      : chapter));
+  };
+
+  const loadCloudConflictVersion = () => {
+    if (!chapterConflict) return;
+    const conflictId = chapterConflict.remote.id;
+    setChapters((current) => current.map((chapter) => chapter.id === conflictId ? chapterConflict.remote : chapter));
+    pendingLocalChanges.current = Boolean(offlineDraftRef.current?.chapters.some((chapter) => chapter.dirty && chapter.id !== conflictId));
+    setChapterConflict(null);
+    setSyncState(browserIsOnline() ? 'synced' : 'offline');
+    setEditorRevision((revision) => revision + 1);
+    void cacheCurrentDraft(bookTitle, chaptersRef.current.map((chapter) => chapter.id === conflictId ? chapterConflict.remote : chapter), pendingLocalChanges.current, chapterConflict.remote.updatedAt);
+  };
+
+  const saveCloudConflictSnapshot = async () => {
+    if (!chapterConflict || !cloudContext) return;
+    const snapshot = await createCloudChapterSnapshot(cloudContext, chapterConflict.remote, `Cloud version before resolving ${chapterConflict.remote.title}`);
+    if (activeChapter.id === chapterConflict.remote.id) setSnapshots((current) => [snapshot, ...current]);
+    keepLocalConflictDraft();
   };
 
   const exportBook = async () => {
@@ -437,8 +748,9 @@ export default function App() {
 
   return (
     <div className="studio-app">
-      <TopBar bookTitle={bookTitle} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} isExporting={isExporting} exportError={exportError} onExportEpub={exportBook} onExportDocx={exportDocxBook} onPrintPdf={printPdfBook} storageMode={cloudMode ? 'cloud' : 'local'} />
+      <TopBar bookTitle={bookTitle} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} syncState={syncState} isExporting={isExporting} exportError={exportError} onExportEpub={exportBook} onExportDocx={exportDocxBook} onPrintPdf={printPdfBook} storageMode={cloudMode ? 'cloud' : 'local'} />
       {cloudError && <div className="studio-cloud-alert" role="status">Cloud sync issue: {cloudError}</div>}
+      {chapterConflict && <ConflictPrompt chapterTitle={chapterConflict.remote.title} onKeepLocal={keepLocalConflictDraft} onLoadCloud={loadCloudConflictVersion} onSaveSnapshot={saveCloudConflictSnapshot} />}
       <div className={`studio-workspace ${rightCollapsed ? 'right-collapsed' : ''}`}>
         <ChapterBinder chapters={chapters} activeChapterId={activeChapter.id} onSelect={(chapter) => setActiveChapterId(chapter.id)} onReorder={reorderChapter} />
         <EditorCanvas key={`${activeChapter.id}-${editorRevision}`} chapter={activeChapter} mode={mode} ownerId={cloudContext?.ownerId} mediaAssets={mediaAssets} mediaLoading={mediaLoading} mediaError={mediaError} onRefreshMediaAssets={refreshMediaAssets} onDeleteMediaAsset={deleteMediaAsset} onDocumentChange={updateChapterDocument} onStatusChange={updateChapterStatus} />

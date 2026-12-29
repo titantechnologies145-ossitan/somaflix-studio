@@ -61,6 +61,10 @@ button { color: inherit; cursor: pointer; }
 .studio-save-status.saving i { background: var(--studio-orange); box-shadow: 0 0 10px #ffad5c; }
 .studio-save-status.error { color: #ff9a9a; }
 .studio-save-status.error i { background: #ff6b6b; box-shadow: 0 0 10px #ff6b6b; }
+.studio-save-status.offline { color: #ffcf8a; }
+.studio-save-status.offline i { background: var(--studio-orange); box-shadow: 0 0 10px #ffad5c; }
+.studio-save-status.conflict { color: #ff9a9a; }
+.studio-save-status.conflict i { background: #ff6b6b; box-shadow: 0 0 10px #ff6b6b; }
 .studio-mode-toggle { display: flex; padding: 3px; border: 1px solid var(--studio-line); border-radius: 9px; background: #0a0710; }
 .studio-mode-toggle button { border: 0; border-radius: 6px; padding: 7px 12px; background: transparent; color: var(--studio-muted); font-size: 12px; }
 .studio-mode-toggle button.active { background: var(--studio-purple-strong); color: #fff; box-shadow: 0 4px 13px #8d3de255; }
@@ -74,6 +78,14 @@ button { color: inherit; cursor: pointer; }
 .studio-export-button:hover { filter: brightness(1.12); }
 .studio-export-button:disabled { cursor: wait; opacity: .6; }
 .studio-export-error { max-width: 150px; color: #ff9a9a; font-size: 10px; line-height: 1.3; }
+.offline-conflict { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 11px 18px; border-bottom: 1px solid #8b573b66; background: linear-gradient(90deg, #321c25, #1b111b); color: #f5e8ed; }
+.offline-conflict > div:first-child { display: grid; gap: 3px; min-width: 0; }
+.offline-conflict strong { font-size: 12px; }
+.offline-conflict p { margin: 0; color: #caaeb9; font-size: 10px; }
+.offline-conflict-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.offline-conflict-actions button { border: 1px solid #71465a; border-radius: 7px; padding: 7px 9px; background: #241520; color: #f4dce9; font-size: 10px; white-space: nowrap; }
+.offline-conflict-actions button:first-child { border-color: #b966ff; background: #63248e; color: #fff; }
+.offline-conflict-actions button:hover { filter: brightness(1.15); }
 .studio-avatar { width: 32px; height: 32px; border: 1px solid #b966ff66; border-radius: 50%; background: #241332; color: #e4c7ff; font-weight: 700; }
 
 .studio-workspace { display: grid; grid-template-columns: 274px minmax(0, 1fr) 332px; min-height: calc(100vh - 72px); }

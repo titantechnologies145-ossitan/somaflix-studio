@@ -125,6 +125,7 @@ function mapChapterRow(row: Record<string, unknown>, content: JSONContent): Chap
     content,
     wordCount: Number(row.word_count ?? 0),
     status: normalizeChapterStatus(row.status),
+    updatedAt: typeof row.updated_at === 'string' ? row.updated_at : undefined,
   };
 }
 
@@ -163,7 +164,7 @@ async function insertStarterChapters(bookId: string, chapters: Chapter[]) {
   const { data, error } = await supabase
     .from('studio_chapters')
     .insert(chapterRowsForInsert(bookId, chapters))
-    .select('id, book_id, section, title, sort_order, status, content, word_count');
+    .select('id, book_id, section, title, sort_order, status, content, word_count, updated_at');
   if (error) throw error;
   return data ?? [];
 }
@@ -194,7 +195,7 @@ export async function loadCloudStudioState(ownerId: string, fallback: CloudStudi
   const bookId = String(book.id);
   const { data: chapterRows, error: chapterError } = await supabase
     .from('studio_chapters')
-    .select('id, book_id, section, title, sort_order, status, content, word_count')
+    .select('id, book_id, section, title, sort_order, status, content, word_count, updated_at')
     .eq('book_id', bookId)
     .order('section', { ascending: true })
     .order('sort_order', { ascending: true });
@@ -256,6 +257,7 @@ export async function saveCloudStudioState(context: CloudStudioContext, bookTitl
       .eq('book_id', context.bookId);
     if (error) throw error;
   }
+  return { syncedAt: now };
 }
 
 export async function loadCloudChapterSnapshots(context: CloudStudioContext, chapterId: string) {
@@ -437,7 +439,10 @@ export function createLocalStoryNote(ownerId: string, bookId: string, input: Pic
 
 export function updateLocalStoryNote(note: StoryNote) {
   const updated: StoryNote = { ...note, title: note.title.trim(), updatedAt: new Date().toISOString() };
-  writeLocalStoryNotes(readLocalStoryNotes().map((item) => item.id === note.id ? updated : item));
+  const notes = readLocalStoryNotes();
+  writeLocalStoryNotes(notes.some((item) => item.id === note.id)
+    ? notes.map((item) => item.id === note.id ? updated : item)
+    : [...notes, updated]);
   return updated;
 }
 

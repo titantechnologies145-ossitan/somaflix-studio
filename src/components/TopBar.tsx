@@ -11,16 +11,17 @@ interface TopBarProps {
   saveStatus: SaveStatus;
   isExporting: boolean;
   exportError: string | null;
+  syncState: 'local' | 'offline' | 'syncing' | 'synced' | 'conflict';
   onExportEpub: () => void;
   onExportDocx: () => void;
   onPrintPdf: () => void;
   storageMode: 'local' | 'cloud';
 }
 
-export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange, saveStatus, isExporting, exportError, onExportEpub, onExportDocx, onPrintPdf, storageMode }: TopBarProps) {
+export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange, saveStatus, isExporting, exportError, onExportEpub, onExportDocx, onPrintPdf, storageMode, syncState }: TopBarProps) {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const statusLabel = storageMode === 'cloud'
-    ? saveStatus === 'saving' ? 'Saving...' : saveStatus === 'error' ? 'Could not save to cloud' : 'Saved to cloud'
+    ? syncState === 'offline' ? 'Offline — cached locally' : syncState === 'syncing' ? 'Syncing queued changes...' : syncState === 'conflict' ? 'Conflict — review needed' : 'Synced to cloud'
     : saveStatus === 'saving' ? 'Saving...' : saveStatus === 'error' ? 'Could not save locally' : 'Saved locally';
   return (
     <header className="studio-topbar">
@@ -36,7 +37,7 @@ export function TopBar({ bookTitle, chapterTitle, wordCount, mode, onModeChange,
       <div className="studio-topbar-spacer" />
       <div className="studio-topbar-meta">
         <span className="studio-word-count"><b>{wordCount.toLocaleString()}</b> words</span>
-        <span className={`studio-save-status ${saveStatus}`} aria-live="polite"><i /> {statusLabel}</span>
+        <span className={`studio-save-status ${saveStatus} ${syncState}`} aria-live="polite"><i /> {statusLabel}</span>
       </div>
       <div className="studio-mode-toggle" role="group" aria-label="Workspace mode">
         <button className={mode === 'editor' ? 'active' : ''} onClick={() => onModeChange('editor')} type="button">Editor</button>
