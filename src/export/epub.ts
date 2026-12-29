@@ -16,7 +16,7 @@ export interface EpubExportOptions {
 }
 
 const EPUB_CSS = `
-body { color: #1b1720; font-family: Georgia, serif; line-height: 1.65; margin: 8%; }
+body { color: #1b1720; font-family: Georgia, serif; line-height: 1.65; margin: 8%; overflow-wrap: break-word; word-break: normal; white-space: normal; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.2; }
 blockquote { border-left: 3px solid #8d3de2; color: #58465f; margin: 1.5em 0; padding-left: 1em; }
 figure.image-figure { margin: 1.8em 0; }
@@ -171,13 +171,30 @@ function renderChildren(nodes: JSONContent[], assets: Map<string, ImageAsset>) {
   return nodes.map((node) => renderNode(node, assets)).join('');
 }
 
+function plainText(node: JSONContent): string {
+  if (node.type === 'text') return node.text ?? '';
+  if (node.type === 'hardBreak') return '\n';
+  return (node.content ?? []).map(plainText).join('');
+}
+
+function hasLeadingChapterHeading(document: JSONContent, title: string) {
+  const leadingNodes = document.type === 'doc' ? (document.content ?? []).slice(0, 4) : [];
+  const normalizedTitle = title.trim().toLocaleLowerCase();
+  return leadingNodes.some((node) => (
+    node.type === 'heading' && plainText(node).trim().toLocaleLowerCase() === normalizedTitle
+  ));
+}
+
 function chapterXhtml(chapter: Chapter, assets: Map<string, ImageAsset>, language: string) {
   const body = renderNode(chapter.content, assets);
+  const chapterHeading = hasLeadingChapterHeading(chapter.content, chapter.title)
+    ? ''
+    : `<h1>${escapeXml(chapter.title)}</h1>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${escapeXml(language)}" lang="${escapeXml(language)}">
 <head><meta charset="UTF-8"/><title>${escapeXml(chapter.title)}</title><link rel="stylesheet" type="text/css" href="../styles.css"/></head>
-<body><h1>${escapeXml(chapter.title)}</h1>${body}</body>
+<body>${chapterHeading}${body}</body>
 </html>`;
 }
 
