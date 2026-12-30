@@ -1008,7 +1008,7 @@ export default function App() {
   };
 
   return (
-    <div className="studio-app">
+    <div className="studio-app studio-app-editor">
       <TopBar bookTitle={bookTitle} chapterTitle={activeChapter.title} wordCount={activeChapter.wordCount} mode={mode} onModeChange={setMode} saveStatus={saveStatus} syncState={syncState} isExporting={isExporting} exportLabel={exportLabel} exportError={exportError} onExportEpub={exportBook} onExportDocx={exportDocxBook} onPrintPdf={printPdfBook} storageMode={cloudMode ? 'cloud' : 'local'} leftCollapsed={leftCollapsed} rightCollapsed={rightCollapsed} onToggleBinder={() => setLeftCollapsed((collapsed) => !collapsed)} onToggleInspector={() => setRightCollapsed((collapsed) => !collapsed)} onFocusMode={() => { const restore = leftCollapsed && rightCollapsed; setLeftCollapsed(!restore); setRightCollapsed(!restore); }} />
       {cloudError && <div className="studio-cloud-alert" role="status">Cloud sync issue: {cloudError}</div>}
       {chapterConflict && <ConflictPrompt chapterTitle={chapterConflict.remote.title} onKeepLocal={keepLocalConflictDraft} onLoadCloud={loadCloudConflictVersion} onSaveSnapshot={saveCloudConflictSnapshot} />}
