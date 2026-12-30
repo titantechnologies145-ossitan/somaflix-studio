@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -30,6 +30,8 @@ interface EditorCanvasProps {
   onDeleteMediaAsset: (asset: StudioMediaAsset) => Promise<void>;
 }
 
+type FormattingPopoverKey = 'font' | 'textColor' | 'highlight';
+
 function ToolbarButton({
   label,
   title,
@@ -48,6 +50,24 @@ function ToolbarButton({
       {label}
     </button>
   );
+}
+
+function RibbonIcon({ name }: { name: 'align-left' | 'align-center' | 'align-right' | 'align-justify' | 'bullet-list' | 'number-list' | 'image' | 'gallery' | 'highlight' }) {
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.45, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  const alignPaths = {
+    'align-left': ['M2 3h12', 'M2 6.3h8.5', 'M2 9.7h12', 'M2 13h8.5'],
+    'align-center': ['M2 3h12', 'M3.7 6.3h8.6', 'M2 9.7h12', 'M3.7 13h8.6'],
+    'align-right': ['M2 3h12', 'M5.5 6.3H14', 'M2 9.7h12', 'M5.5 13H14'],
+    'align-justify': ['M2 3h12', 'M2 6.3h12', 'M2 9.7h12', 'M2 13h12'],
+  } as const;
+  if (name.startsWith('align-')) {
+    return <svg className="ribbon-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}>{alignPaths[name as keyof typeof alignPaths].map((path) => <path key={path} d={path} />)}</svg>;
+  }
+  if (name === 'bullet-list') return <svg className="ribbon-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}><circle cx="3" cy="4" r=".8" fill="currentColor" stroke="none" /><circle cx="3" cy="8" r=".8" fill="currentColor" stroke="none" /><circle cx="3" cy="12" r=".8" fill="currentColor" stroke="none" /><path d="M6 4h8M6 8h8M6 12h8" /></svg>;
+  if (name === 'number-list') return <svg className="ribbon-icon ribbon-number-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}><path d="M6 4h8M6 8h8M6 12h8" /><text x="1" y="5">1</text><text x="1" y="9">2</text><text x="1" y="13">3</text></svg>;
+  if (name === 'image') return <svg className="ribbon-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}><rect x="1.5" y="2" width="13" height="12" rx="1.4" /><circle cx="5" cy="5.4" r="1.1" /><path d="m2.5 12 3.7-3.6 2.4 2.2 2.2-2 2.7 2.6" /></svg>;
+  if (name === 'gallery') return <svg className="ribbon-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}><rect x="1.5" y="1.5" width="5.5" height="5.5" rx=".7" /><rect x="9" y="1.5" width="5.5" height="5.5" rx=".7" /><rect x="1.5" y="9" width="5.5" height="5.5" rx=".7" /><rect x="9" y="9" width="5.5" height="5.5" rx=".7" /></svg>;
+  return <svg className="ribbon-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}><path d="m3 10.8 6.8-6.9 2.6 2.6-6.8 6.9-3.2.6zM8.5 5.3l2.6 2.6M2 14h12" /></svg>;
 }
 
 function applyTextCase(editor: Editor, mode: string) {
@@ -101,10 +121,25 @@ function applyTextCase(editor: Editor, mode: string) {
 }
 export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, focusOnMount = false, onEditorFocused, ownerId, mediaAssets, mediaLoading, mediaError, onRefreshMediaAssets, onDeleteMediaAsset }: EditorCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fontTriggerRef = useRef<HTMLButtonElement>(null);
+  const textColorTriggerRef = useRef<HTMLButtonElement>(null);
+  const highlightTriggerRef = useRef<HTMLButtonElement>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
   const [moreFormattingOpen, setMoreFormattingOpen] = useState(false);
-  const [activePopover, setActivePopover] = useState<'font' | 'textColor' | 'highlight' | null>(null);
+  const [openPopovers, setOpenPopovers] = useState<Record<FormattingPopoverKey, boolean>>({ font: false, textColor: false, highlight: false });
+  const togglePopover = (key: FormattingPopoverKey) => setOpenPopovers((current) => ({ ...current, [key]: !current[key] }));
+  const closePopover = (key: FormattingPopoverKey) => setOpenPopovers((current) => ({ ...current, [key]: false }));
+  const closeAllPopovers = () => setOpenPopovers({ font: false, textColor: false, highlight: false });
+  const popoverPosition = (trigger: HTMLButtonElement | null, width: number, offset = 0): CSSProperties => {
+    const bounds = trigger?.getBoundingClientRect();
+    if (!bounds) return { position: 'fixed', top: 40, left: 8 };
+    return {
+      position: 'fixed',
+      top: bounds.bottom + 6,
+      left: Math.max(8, Math.min(bounds.left + offset, window.innerWidth - width - 8)),
+    };
+  };
   const [formattingPreferences, setFormattingPreferences] = useState<FormattingPreferences>(() => readFormattingPreferences(ownerId));
   const loadedFormattingOwner = useRef(ownerId ?? 'session');
   const editable = chapter.status !== 'locked';
@@ -121,14 +156,14 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
 
   useEffect(() => {
     if (!editable) {
-      setActivePopover(null);
+      closeAllPopovers();
       setMoreFormattingOpen(false);
       setShowMediaGallery(false);
     }
   }, [editable]);
 
   useEffect(() => {
-    setActivePopover(null);
+    closeAllPopovers();
     setMoreFormattingOpen(false);
     setShowMediaGallery(false);
   }, [chapter.id]);
@@ -143,6 +178,27 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
   }, [editable]);
+  useEffect(() => {
+    if (!Object.values(openPopovers).some(Boolean)) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('.toolbar-popover-anchor, .format-popover')) return;
+      closeAllPopovers();
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeAllPopovers();
+    };
+    const handleResize = () => closeAllPopovers();
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleEscape);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [openPopovers]);
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -244,11 +300,13 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
       ? 'heading-2'
       : 'paragraph';
   const textStyle = editor.getAttributes('textStyle') as { fontFamily?: string | null; fontSize?: string | null; color?: string | null; gradient?: string | null };
+  const fontLabel = textStyle.fontFamily ? (textStyle.fontFamily === 'Calibri' ? 'Calibri (Body)' : textStyle.fontFamily) : 'Calibri (Body)';
+  const textColorIndicator = textStyle.color ?? textStyle.gradient?.match(/#[\da-f]{6}/i)?.[0] ?? '#b966ff';
   const highlightColor = (editor.getAttributes('highlight') as { color?: string | null }).color ?? null;
   const recordFont = (font: FontChoice) => {
     editor.chain().focus().setMark('textStyle', { fontFamily: font.name }).run();
     setFormattingPreferences((previous) => ({ ...previous, recentFonts: [font.name, ...previous.recentFonts.filter((name) => name !== font.name)].slice(0, 12) }));
-    setActivePopover(null);
+    closePopover('font');
   };
   const togglePinnedFont = (fontName: string) => setFormattingPreferences((previous) => ({
     ...previous,
@@ -259,31 +317,23 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
   const recordColor = (color: string) => setFormattingPreferences((previous) => ({ ...previous, recentColors: [color, ...previous.recentColors.filter((value) => value !== color)].slice(0, 16) }));
   const applyColor = (color: string | null) => {
     editor.chain().focus().setMark('textStyle', { color, gradient: null }).run();
-    setActivePopover(null);
+    closePopover('textColor');
   };
   const applyGradient = (gradient: string) => {
     const firstColor = gradient.match(/#[\da-f]{6}/i)?.[0] ?? '#7c3aed';
     editor.chain().focus().setMark('textStyle', { color: firstColor, gradient }).run();
-    setActivePopover(null);
+    closePopover('textColor');
   };
   const applyHighlight = (color: string | null) => {
     if (color) editor.chain().focus().setMark('highlight', { color }).run();
     else editor.chain().focus().unsetMark('highlight').run();
-    setActivePopover(null);
+    closePopover('highlight');
   };
 
   return (
-    <main className="studio-canvas">
-      <div className="canvas-heading">
-        <div>
-          <span className="studio-overline">Editor canvas</span>
-          <div className="canvas-breadcrumb"><span>{chapter.section === 'body' ? 'Body' : chapter.section.replace('-', ' ')}</span><b>›</b><span>{chapter.title}</span></div>
-          <h1>Chapter workspace</h1>
-        </div>
-        <div className="canvas-heading-actions">{statusSelector}<button type="button" disabled={!editable} aria-label="Typography settings">Aa</button><button type="button" disabled={!editable} aria-label="More editor options">•••</button></div>
-      </div>
+    <main className="studio-canvas studio-canvas-editor">
       <div className="editor-toolbar" aria-label="Formatting toolbar">
-        <div className="editor-toolbar-primary">
+        <div className="editor-toolbar-primary" onScroll={closeAllPopovers}>
           <div className="toolbar-group toolbar-block-group">
             <select aria-label="Block style" value={blockType} disabled={!editable} onChange={(event) => {
               const value = event.currentTarget.value;
@@ -292,11 +342,11 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
             }}>
               <option value="paragraph">Paragraph</option><option value="heading-1">Heading 1</option><option value="heading-2">Heading 2</option>
             </select>
-            <button className="format-trigger font-format-trigger" type="button" disabled={!editable} aria-haspopup="dialog" aria-expanded={activePopover === 'font'} onClick={() => setActivePopover(activePopover === 'font' ? null : 'font')} title="Choose font">
-              <span className="format-trigger-font-sample" style={{ fontFamily: textStyle.fontFamily ? `'${textStyle.fontFamily.replace(/['"\\]/g, '')}', serif` : 'Georgia, serif' }}>Aa</span><span>{textStyle.fontFamily ?? 'Font'}</span><span aria-hidden="true">⌄</span>
-            </button>
-            <select aria-label="Font size" value={editor.getAttributes('textStyle').fontSize ?? ''} disabled={!editable} onChange={(event) => editor.chain().focus().setMark('textStyle', { fontSize: event.currentTarget.value || null }).run()}>
-              <option value="">Size</option><option value="12px">12</option><option value="14px">14</option><option value="16px">16</option><option value="18px">18</option><option value="20px">20</option><option value="24px">24</option><option value="28px">28</option><option value="32px">32</option>
+            <div className="toolbar-popover-anchor font-popover-anchor"><button ref={fontTriggerRef} className="format-trigger font-format-trigger" type="button" disabled={!editable} aria-haspopup="dialog" aria-expanded={openPopovers.font} onClick={() => togglePopover('font')} title="Choose font">
+              <span style={{ fontFamily: textStyle.fontFamily ? `'${textStyle.fontFamily.replace(/['"\\]/g, '')}', Arial, sans-serif` : 'Calibri, Arial, sans-serif' }}>{fontLabel}</span><span aria-hidden="true">⌄</span>
+            </button>{editable && openPopovers.font && <FontPickerPopover style={popoverPosition(fontTriggerRef.current, 158)} currentFont={textStyle.fontFamily ?? 'Calibri'} preferences={formattingPreferences} onSelect={recordFont} onTogglePinned={togglePinnedFont} onSync={() => writeFormattingPreferences(ownerId, formattingPreferences)} />}</div>
+            <select aria-label="Font size" value={textStyle.fontSize ?? '10pt'} disabled={!editable} onChange={(event) => editor.chain().focus().setMark('textStyle', { fontSize: event.currentTarget.value || null }).run()}>
+              <option value="8pt">8</option><option value="9pt">9</option><option value="10pt">10</option><option value="11pt">11</option><option value="12pt">12</option><option value="14pt">14</option><option value="16pt">16</option><option value="18pt">18</option><option value="20pt">20</option><option value="24pt">24</option><option value="12px">12 px</option><option value="14px">14 px</option><option value="16px">16 px</option><option value="18px">18 px</option><option value="20px">20 px</option><option value="24px">24 px</option><option value="28px">28 px</option><option value="32px">32 px</option>
             </select>
           </div>
           <div className="toolbar-group" role="group" aria-label="Text emphasis">
@@ -304,28 +354,49 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
             <ToolbarButton title="Italic" label={<i>I</i>} disabled={!editable} active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()} />
             <ToolbarButton title="Underline" label={<u>U</u>} disabled={!editable} active={editor.isActive('underline')} onClick={() => editor.chain().focus().toggleUnderline().run()} />
             <ToolbarButton title="Strikethrough" label={<s>S</s>} disabled={!editable} active={editor.isActive('strike')} onClick={() => editor.chain().focus().toggleStrike().run()} />
+            <ToolbarButton title="Superscript" label="x²" disabled={!editable} active={editor.isActive('superscript')} onClick={() => editor.chain().focus().toggleMark('superscript').run()} />
+            <ToolbarButton title="Subscript" label="x₂" disabled={!editable} active={editor.isActive('subscript')} onClick={() => editor.chain().focus().toggleMark('subscript').run()} />
           </div>
           <div className="toolbar-group">
-            <button className="format-trigger color-format-trigger" type="button" disabled={!editable} aria-haspopup="dialog" aria-expanded={activePopover === 'textColor'} onClick={() => setActivePopover(activePopover === 'textColor' ? null : 'textColor')} title="Text color and gradient">
-              <span className="format-trigger-color" style={{ background: textStyle.gradient ?? textStyle.color ?? 'linear-gradient(135deg, #fff 0 44%, #e04668 45% 54%, #111 55%)' }} aria-hidden="true" /><span>Text color</span><span aria-hidden="true">⌄</span>
-            </button>
-            <button className="format-trigger color-format-trigger" type="button" disabled={!editable} aria-haspopup="dialog" aria-expanded={activePopover === 'highlight'} onClick={() => setActivePopover(activePopover === 'highlight' ? null : 'highlight')} title="Highlight color">
-              <span className="format-trigger-color" style={{ backgroundColor: highlightColor ?? 'transparent', backgroundImage: highlightColor ? undefined : 'linear-gradient(135deg, transparent 43%, #ef5971 45% 54%, transparent 56%)' }} aria-hidden="true" /><span>Highlight</span><span aria-hidden="true">⌄</span>
-            </button>
+            <div className="toolbar-popover-anchor text-color-popover-anchor">
+              <button ref={textColorTriggerRef} className="format-trigger color-format-trigger" type="button" disabled={!editable} aria-haspopup="dialog" aria-expanded={openPopovers.textColor} onClick={() => togglePopover('textColor')} title="Text color and gradient">
+              <span className="format-trigger-color" style={{ color: '#f5eef9', borderBottom: `2px solid ${textColorIndicator}` }} aria-hidden="true">A</span><span>Text color</span><span aria-hidden="true">⌄</span>
+              </button>
+              {editable && openPopovers.textColor && <TextColorPopover style={popoverPosition(textColorTriggerRef.current, 148)} currentColor={textStyle.color ?? null} currentGradient={textStyle.gradient ?? null} recentColors={formattingPreferences.recentColors} onApplyColor={applyColor} onApplyGradient={applyGradient} onUseColor={recordColor} />}
+            </div>
+            <div className="toolbar-popover-anchor highlight-popover-anchor">
+              <button ref={highlightTriggerRef} className="format-trigger color-format-trigger" type="button" disabled={!editable} aria-haspopup="dialog" aria-expanded={openPopovers.highlight} onClick={() => togglePopover('highlight')} title="Highlight color">
+              <span className="format-trigger-color highlight-format-icon" style={{ color: '#f5eef9', borderBottom: `2px solid ${highlightColor ?? '#f3d34a'}` }} aria-hidden="true"><RibbonIcon name="highlight" /></span><span>Highlight</span><span aria-hidden="true">⌄</span>
+              </button>
+              {editable && openPopovers.highlight && <HighlightPopover style={popoverPosition(highlightTriggerRef.current, 137, openPopovers.textColor ? 132 : 0)} currentColor={highlightColor} onApply={applyHighlight} />}
+            </div>
           </div>
           <div className="toolbar-group" role="group" aria-label="Text alignment">
             {(['left', 'center', 'right', 'justify'] as const).map((alignment) => (
-              <ToolbarButton key={alignment} title={`Align ${alignment}`} label={alignment === 'left' ? '⫷' : alignment === 'center' ? '≡' : alignment === 'right' ? '⫸' : '☷'} disabled={!editable} active={(editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').textAlign ?? 'left') === alignment} onClick={() => editor.chain().focus().updateAttributes(editor.isActive('heading') ? 'heading' : 'paragraph', { textAlign: alignment }).run()} />
+              <ToolbarButton key={alignment} title={`Align ${alignment}`} label={<RibbonIcon name={`align-${alignment}`} />} disabled={!editable} active={(editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').textAlign ?? 'left') === alignment} onClick={() => editor.chain().focus().updateAttributes(editor.isActive('heading') ? 'heading' : 'paragraph', { textAlign: alignment }).run()} />
             ))}
           </div>
           <div className="toolbar-group" role="group" aria-label="Lists">
-            <ToolbarButton title="Bullet list" label="•☷" disabled={!editable} active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()} />
-            <ToolbarButton title="Ordered list" label="1☷" disabled={!editable} active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()} />
+            <ToolbarButton title="Bullet list" label={<RibbonIcon name="bullet-list" />} disabled={!editable} active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()} />
+            <ToolbarButton title="Ordered list" label={<RibbonIcon name="number-list" />} disabled={!editable} active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()} />
+          </div>
+          <div className="toolbar-group" role="group" aria-label="Indentation">
+            <ToolbarButton title="Decrease indent" label="⇤" disabled={!editable} onClick={() => {
+              const type = editor.isActive('heading') ? 'heading' : 'paragraph';
+              const current = Number(editor.getAttributes(type).indentLevel) || 0;
+              editor.chain().focus().updateAttributes(type, { indentLevel: Math.max(0, current - 1) }).run();
+            }} />
+            <ToolbarButton title="Increase indent" label="⇥" disabled={!editable} onClick={() => {
+              const type = editor.isActive('heading') ? 'heading' : 'paragraph';
+              const current = Number(editor.getAttributes(type).indentLevel) || 0;
+              editor.chain().focus().updateAttributes(type, { indentLevel: Math.min(8, current + 1) }).run();
+            }} />
           </div>
           <div className="toolbar-group toolbar-insert-group">
-            <button className="image-insert-button" disabled={!editable} type="button" onClick={() => fileInputRef.current?.click()}><span aria-hidden="true">▧</span> Image</button>
-            <button className="image-gallery-button" type="button" disabled={!editable} onClick={() => setShowMediaGallery(true)}><span aria-hidden="true">▦</span> Gallery</button>
-            <button className="suggesting-active" disabled type="button" title="Track Changes will be added in the collaboration phase"><span className="suggest-dot" /> Suggesting</button>
+            <button className="image-insert-button" aria-label="Insert image" title="Insert image" disabled={!editable} type="button" onClick={() => fileInputRef.current?.click()}><RibbonIcon name="image" /> Image</button>
+            <button className="image-gallery-button" aria-label="Open image gallery" title="Open image gallery" type="button" disabled={!editable} onClick={() => setShowMediaGallery(true)}><RibbonIcon name="gallery" /> Gallery</button>
+          </div>
+          <div className="toolbar-group toolbar-more-group">
             <button className="toolbar-more-toggle" type="button" disabled={!editable} aria-expanded={moreFormattingOpen} aria-controls="editor-secondary-ribbon" title="More formatting (Ctrl/⌘+Alt+M)" onClick={() => setMoreFormattingOpen((open) => !open)}>{moreFormattingOpen ? 'Less formatting' : 'More formatting'} <span aria-hidden="true">{moreFormattingOpen ? '⌃' : '⌄'}</span></button>
           </div>
           <input ref={fileInputRef} className="image-file-input" type="file" accept="image/*" multiple onChange={handleFileSelection} />
@@ -349,21 +420,9 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
               <ToolbarButton title="Redo" label="↷" disabled={!editable || !editor.can().chain().focus().redo().run()} onClick={() => editor.chain().focus().redo().run()} />
             </div>
             <div className="toolbar-group" role="group" aria-label="Decorative text">
-              <ToolbarButton title="Superscript" label="x²" disabled={!editable} active={editor.isActive('superscript')} onClick={() => editor.chain().focus().toggleMark('superscript').run()} />
-              <ToolbarButton title="Subscript" label="x₂" disabled={!editable} active={editor.isActive('subscript')} onClick={() => editor.chain().focus().toggleMark('subscript').run()} />
               <ToolbarButton title="Outlined text" label="A◌" disabled={!editable} active={editor.isActive('outlinedText')} onClick={() => editor.chain().focus().toggleMark('outlinedText').run()} />
             </div>
             <div className="toolbar-group" role="group" aria-label="Paragraph layout">
-              <ToolbarButton title="Decrease indent" label="⇤" disabled={!editable} onClick={() => {
-                const type = editor.isActive('heading') ? 'heading' : 'paragraph';
-                const current = Number(editor.getAttributes(type).indentLevel) || 0;
-                editor.chain().focus().updateAttributes(type, { indentLevel: Math.max(0, current - 1) }).run();
-              }} />
-              <ToolbarButton title="Increase indent" label="⇥" disabled={!editable} onClick={() => {
-                const type = editor.isActive('heading') ? 'heading' : 'paragraph';
-                const current = Number(editor.getAttributes(type).indentLevel) || 0;
-                editor.chain().focus().updateAttributes(type, { indentLevel: Math.min(8, current + 1) }).run();
-              }} />
               <select aria-label="Text direction" value={editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').textDirection ?? 'auto'} disabled={!editable} onChange={(event) => editor.chain().focus().updateAttributes(editor.isActive('heading') ? 'heading' : 'paragraph', { textDirection: event.currentTarget.value }).run()}>
                 <option value="auto">Direction</option><option value="ltr">LTR</option><option value="rtl">RTL</option>
               </select>
@@ -387,9 +446,6 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
             </div>
           </div>
         )}
-        {editable && activePopover === 'font' && <FontPickerPopover currentFont={textStyle.fontFamily ?? null} preferences={formattingPreferences} onSelect={recordFont} onTogglePinned={togglePinnedFont} onSync={() => writeFormattingPreferences(ownerId, formattingPreferences)} />}
-        {editable && activePopover === 'textColor' && <TextColorPopover currentColor={textStyle.color ?? null} currentGradient={textStyle.gradient ?? null} recentColors={formattingPreferences.recentColors} onApplyColor={applyColor} onApplyGradient={applyGradient} onUseColor={recordColor} />}
-        {editable && activePopover === 'highlight' && <HighlightPopover currentColor={highlightColor} onApply={applyHighlight} />}
       </div>
       <EditorContent editor={editor} className="editor-page" />
       {!editable && <p className="editor-lock-note" role="status">This chapter is locked. Unlock it to edit; reading, comments and export remain available.</p>}
