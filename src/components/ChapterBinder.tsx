@@ -5,6 +5,7 @@ import type { BinderSection, Chapter, ChapterStatus } from '../types/studio';
 interface ChapterBinderProps {
   chapters: Chapter[];
   activeChapterId: string;
+  onCollapse: () => void;
   onSelect: (chapter: Chapter) => void;
   onReorder: (chapterId: string, section: BinderSection, index: number) => void;
   onAddChapter: (section: BinderSection) => void;
@@ -23,7 +24,7 @@ const sections: Array<{ id: BinderSection; label: string; icon: string }> = [
   { id: 'back-matter', label: 'Back Matter', icon: '◫' },
 ];
 
-export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, onAddChapter, defaultSection, onRename, onDuplicate, onSetStatus, onBulkStatus, onSaveSnapshot, onDelete }: ChapterBinderProps) {
+export function ChapterBinder({ chapters, activeChapterId, onCollapse, onSelect, onReorder, onAddChapter, defaultSection, onRename, onDuplicate, onSetStatus, onBulkStatus, onSaveSnapshot, onDelete }: ChapterBinderProps) {
   const [draggedChapterId, setDraggedChapterId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ section: BinderSection; index: number } | null>(null);
   const [collapsedSections, setCollapsedSections] = useState<Set<BinderSection>>(() => new Set());
@@ -92,15 +93,6 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
     setOpenChapterMenu(null);
     setCollapsedSections(collapsed ? new Set(sections.map((section) => section.id)) : new Set());
   };
-  const selectBoundaryChapter = (last: boolean) => {
-    const ordered = sections.flatMap((section) => chapters.filter((chapter) => chapter.section === section.id));
-    const chapter = last ? ordered.at(-1) : ordered[0];
-    if (chapter) {
-      setOpenChapterMenu(null);
-      setCollapsedSections((current) => { const next = new Set(current); next.delete(chapter.section); return next; });
-      onSelect(chapter);
-    }
-  };
   const moveByKeyboard = (event: React.KeyboardEvent<HTMLButtonElement>, section: BinderSection, sectionChapters: Chapter[], index: number, chapter: Chapter) => {
     if (!event.altKey || event.ctrlKey || event.metaKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
     event.preventDefault();
@@ -127,7 +119,7 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
     void onSaveSnapshot(chapter.id).catch(() => setFeedback('Could not save the chapter snapshot.'));
   };
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>, onEscape: () => void) => {
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"], [role="menuitemradio"]')).filter((item) => !item.disabled);
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')).filter((item) => !item.disabled);
     const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -145,7 +137,7 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
       items[nextIndex]?.focus();
     }
   };
-  const focusFirstMenuItem = (getMenu: () => HTMLDivElement | null) => requestAnimationFrame(() => getMenu()?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)')?.focus());
+  const focusFirstMenuItem = (getMenu: () => HTMLDivElement | null) => requestAnimationFrame(() => getMenu()?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)')?.focus());
   const openCardMenu = (chapterId: string) => {
     if (openChapterMenu === chapterId) {
       setOpenChapterMenu(null);
@@ -153,11 +145,15 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
     }
     const bounds = chapterTriggerRefs.current.get(chapterId)?.getBoundingClientRect();
     if (bounds) {
-      const menuWidth = Math.min(250, window.innerWidth - 38);
+      const menuWidth = Math.min(224, window.innerWidth - 24);
       const menuHeight = Math.min(window.innerHeight * 0.7, 540);
+      const rightSideLeft = bounds.right + 10;
+      const left = rightSideLeft + menuWidth <= window.innerWidth - 8
+        ? rightSideLeft
+        : Math.max(8, bounds.left - menuWidth - 10);
       setChapterMenuPosition({
         top: Math.max(8, Math.min(bounds.top, window.innerHeight - menuHeight - 8)),
-        left: Math.max(8, Math.min(bounds.right - menuWidth, window.innerWidth - menuWidth - 8)),
+        left: Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8)),
       });
     }
     setOpenChapterMenu(chapterId);
@@ -173,7 +169,11 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
           <span className="studio-overline">Structure</span>
           <h2>Chapter &amp; Scene Binder</h2>
         </div>
-        <div className="binder-overflow-wrap">
+        <div className="binder-header-actions">
+          <button className="studio-icon-button binder-collapse-button" type="button" aria-label="Collapse chapter binder" aria-expanded="true" aria-keyshortcuts="Control+Alt+B Meta+Alt+B" title="Collapse Chapter &amp; Scene Binder" onClick={onCollapse}>
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M11.8 4.8 6.6 10l5.2 5.2M7 10h8" /></svg>
+          </button>
+          <div className="binder-overflow-wrap">
           <button ref={headerTriggerRef} className="studio-icon-button" type="button" aria-label="Binder options" aria-haspopup="menu" aria-expanded={headerMenuOpen} title="Binder and manuscript actions" onClick={() => {
             const opening = !headerMenuOpen;
             setHeaderMenuOpen(opening);
@@ -183,11 +183,11 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
             <button role="menuitem" type="button" disabled={!collapsedSections.size} onClick={() => { setAllSections(false); setHeaderMenuOpen(false); }}>Expand all sections</button>
             <button role="menuitem" type="button" disabled={collapsedSections.size === sections.length} onClick={() => { setAllSections(true); setHeaderMenuOpen(false); }}>Collapse all sections</button>
             <div className="binder-menu-divider" />
+            <button role="menuitemcheckbox" type="button" aria-checked={filterOpen || Boolean(filterQuery)} onClick={() => { setFilterOpen((open) => !open); setHeaderMenuOpen(false); }}>{filterOpen ? 'Hide chapter filter' : filterQuery ? 'Edit chapter filter' : 'Filter chapters'}</button>
+            <button role="menuitemcheckbox" type="button" aria-checked={outlineView} onClick={() => { setOutlineView((view) => !view); setHeaderMenuOpen(false); }}>{outlineView ? 'Show grouped cards' : 'Use compact outline'}</button>
+            <div className="binder-menu-divider" />
             <strong>Add chapter to section</strong>
             {sections.map((section) => <button key={section.id} role="menuitem" type="button" onClick={() => addToSection(section.id)}>＋ {section.label}</button>)}
-            <div className="binder-menu-divider" />
-            <button role="menuitem" type="button" disabled={!chapters.length} onClick={() => { selectBoundaryChapter(false); setHeaderMenuOpen(false); }}>Select first chapter</button>
-            <button role="menuitem" type="button" disabled={!chapters.length} onClick={() => { selectBoundaryChapter(true); setHeaderMenuOpen(false); }}>Select last chapter</button>
             <div className="binder-menu-divider" />
             <strong>Bulk status · unlocked chapters</strong>
             {(['draft', 'under_review', 'locked'] as const).map((status) => <button key={status} role="menuitem" type="button" disabled={!chapters.some((chapter) => chapter.status !== 'locked' && chapter.status !== status)} onClick={() => {
@@ -196,12 +196,11 @@ export function ChapterBinder({ chapters, activeChapterId, onSelect, onReorder, 
               setHeaderMenuOpen(false);
             }}>Set unlocked to {status === 'under_review' ? 'Under Review' : status === 'locked' ? 'Locked' : 'Draft'}</button>)}
           </div>}
+          </div>
         </div>
       </div>
       <div className="studio-binder-actions">
         <button type="button" title={`Add a chapter to ${sections.find((section) => section.id === defaultSection)?.label ?? 'Body'}`} onClick={() => addToSection(defaultSection)}><span>＋</span> Add chapter</button>
-        <button className={`binder-filter-toggle ${filterOpen || filterQuery ? 'active' : ''}`} type="button" aria-label={filterOpen ? 'Close chapter filter' : 'Filter chapters'} aria-expanded={filterOpen} title="Filter chapters by title or status" onClick={() => setFilterOpen((open) => !open)}><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 4h14l-5.4 6.1v4.7L8.4 16v-5.9L3 4Z" /></svg></button>
-        <button type="button" aria-label={outlineView ? 'Switch to grouped chapter cards' : 'Switch to compact outline'} aria-pressed={outlineView} title={outlineView ? 'Grouped cards' : 'Compact outline'} onClick={() => setOutlineView((view) => !view)}>☷</button>
       </div>
       {filterOpen && <div className="binder-filter-field"><input autoFocus aria-label="Filter chapters" onChange={(event) => setFilterQuery(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Escape') { setFilterQuery(''); setFilterOpen(false); } }} placeholder="Find chapter or status…" type="search" value={filterQuery} /><button type="button" aria-label="Clear chapter filter" title="Clear filter" disabled={!filterQuery} onClick={() => setFilterQuery('')}>×</button></div>}
       {feedback && <p className="binder-feedback" role="status">{feedback}<button type="button" aria-label="Dismiss message" title="Dismiss" onClick={() => setFeedback('')}>×</button></p>}

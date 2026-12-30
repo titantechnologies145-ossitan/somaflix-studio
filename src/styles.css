@@ -1741,3 +1741,19 @@ button { color: inherit; cursor: pointer; }
   .studio-app-editor .studio-avatar,
   .studio-app-editor .studio-topbar-actions .studio-avatar { width: 32px; height: 32px; font-size: 13px; }
 }
+
+/* Keep the binder's visible action row focused on adding chapters. */
+.studio-app-editor .studio-binder-actions { justify-content: flex-start; }
+.studio-app-editor .studio-binder-actions > button:first-child { flex: 1 1 auto; }
+.studio-app-editor .binder-chapter-menu-popover {
+  width: min(224px, calc(100vw - 24px));
+  padding: 7px;
+  border-radius: 11px;
+  box-shadow: 0 18px 42px #000b, 0 0 0 1px #ffffff08;
+}
+.studio-app-editor .binder-chapter-menu-popover button {
+  min-height: 30px;
+  padding: 6px 9px;
+  font-size: 11px;
+}
+.studio-app-editor .binder-chapter-menu-popover > strong { padding-inline: 9px; font-size: 9px; }
