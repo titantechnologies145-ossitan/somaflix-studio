@@ -123,11 +123,9 @@ export function FontPickerPopover({
 }) {
   const [query, setQuery] = useState('');
   const [layout, setLayout] = useState<'grid' | 'list'>('list');
-  const [deviceFonts, setDeviceFonts] = useState<FontChoice[]>([]);
-  const [deviceStatus, setDeviceStatus] = useState('');
   const [syncStatus, setSyncStatus] = useState('Saved locally');
   const q = query.trim().toLocaleLowerCase();
-  const allFonts = [...SYSTEM_FONTS, ...WEB_FONTS, ...deviceFonts];
+  const allFonts = [...SYSTEM_FONTS, ...WEB_FONTS];
   const matching = (font: FontChoice) => !q || font.name.toLocaleLowerCase().includes(q);
   const lookup = (name: string) => allFonts.find((font) => font.name === name) ?? { name, stack: `'${name}', serif`, source: 'device' as const };
   const pinned = preferences.pinnedFonts.map(lookup).filter(matching);
@@ -138,21 +136,7 @@ export function FontPickerPopover({
     visibleFonts.forEach((font) => loadWebFont(font.name));
   }, [q]);
 
-  const scanDeviceFonts = async () => {
-    const fontWindow = window as unknown as { queryLocalFonts?: () => Promise<Array<{ family: string }>> };
-    if (!fontWindow.queryLocalFonts) {
-      setDeviceStatus('Local font scanning is not available in this browser.');
-      return;
-    }
-    try {
-      const fonts = await fontWindow.queryLocalFonts();
-      const unique = [...new Set(fonts.map((font) => font.family).filter((family) => /^[\p{L}\p{N} ._-]{1,64}$/u.test(family)))];
-      setDeviceFonts(unique.slice(0, 100).map((name) => ({ name, stack: `'${name.replace(/'/g, '')}', serif`, source: 'device' })));
-      setDeviceStatus(`${unique.length} local fonts available on this device.`);
-    } catch {
-      setDeviceStatus('Font access was not granted. You can keep using the font catalog.');
-    }
-  };
+
 
   const fontButton = (font: FontChoice) => (
     <div className={`font-picker-item ${layout}`} key={`${font.source}-${font.name}`}>
@@ -175,13 +159,13 @@ export function FontPickerPopover({
           <div className="font-picker-section-heading"><strong>Theme Fonts</strong></div>
           <div className="theme-font-list">
             {THEME_FONT_PAIRS.slice(0, 1).map((pair) => <div className="theme-font-pair theme-font-default" key={pair.name}>
-              <button className={currentFont === pair.heading ? 'selected' : ''} type="button" aria-label={`Set heading font to ${pair.heading}`} onClick={() => onSelect(lookup(pair.heading))} title={`Set heading font to ${pair.heading}`}><span style={{ fontFamily: lookup(pair.heading).stack }}>{pair.heading} (Headings)</span></button>
-              <button className={currentFont === pair.body ? 'selected' : ''} type="button" aria-label={`Set body font to ${pair.body}`} onClick={() => onSelect(lookup(pair.body))} title={`Set body font to ${pair.body}`}><span style={{ fontFamily: lookup(pair.body).stack }}>{pair.body} (Body)</span></button>
+              <button className={currentFont === pair.heading ? 'selected' : ''} type="button" aria-label={`Set heading font to ${pair.heading}`} onClick={() => onSelect(lookup(pair.heading))} title={`Set heading font to ${pair.heading}`}><span className="theme-font-option"><strong style={{ fontFamily: lookup(pair.heading).stack }}>{pair.heading}</strong><small>Headings</small></span></button>
+              <button className={currentFont === pair.body ? 'selected' : ''} type="button" aria-label={`Set body font to ${pair.body}`} onClick={() => onSelect(lookup(pair.body))} title={`Set body font to ${pair.body}`}><span className="theme-font-option"><strong style={{ fontFamily: lookup(pair.body).stack }}>{pair.body}</strong><small>Body</small></span></button>
             </div>)}
-            {THEME_FONT_PAIRS.length > 1 && <details className="font-system-details theme-font-more"><summary>More theme fonts</summary><div className="theme-font-list">{THEME_FONT_PAIRS.slice(1).map((pair) => <div className="theme-font-pair" key={pair.name}><strong>{pair.name}</strong><button className={currentFont === pair.heading ? 'selected' : ''} type="button" aria-label={`Set heading font to ${pair.heading}`} onClick={() => onSelect(lookup(pair.heading))} title={`Set heading font to ${pair.heading}`}><small aria-hidden="true">H</small><span style={{ fontFamily: lookup(pair.heading).stack }}>{pair.heading} (Headings)</span></button><button className={currentFont === pair.body ? 'selected' : ''} type="button" aria-label={`Set body font to ${pair.body}`} onClick={() => onSelect(lookup(pair.body))} title={`Set body font to ${pair.body}`}><small aria-hidden="true">B</small><span style={{ fontFamily: lookup(pair.body).stack }}>{pair.body} (Body)</span></button></div>)}</div></details>}
+            {THEME_FONT_PAIRS.length > 1 && <details className="font-system-details theme-font-more"><summary>More theme fonts</summary><div className="theme-font-list">{THEME_FONT_PAIRS.slice(1).map((pair) => <div className="theme-font-pair" key={pair.name}><strong>{pair.name}</strong><button className={currentFont === pair.heading ? 'selected' : ''} type="button" aria-label={`Set heading font to ${pair.heading}`} onClick={() => onSelect(lookup(pair.heading))} title={`Set heading font to ${pair.heading}`}><small aria-hidden="true">H</small><span className="theme-font-option"><strong style={{ fontFamily: lookup(pair.heading).stack }}>{pair.heading}</strong><small>Headings</small></span></button><button className={currentFont === pair.body ? 'selected' : ''} type="button" aria-label={`Set body font to ${pair.body}`} onClick={() => onSelect(lookup(pair.body))} title={`Set body font to ${pair.body}`}><small aria-hidden="true">B</small><span className="theme-font-option"><strong style={{ fontFamily: lookup(pair.body).stack }}>{pair.body}</strong><small>Body</small></span></button></div>)}</div></details>}
           </div>
         </section>
-        <section className="font-picker-section"><div className="font-picker-section-heading"><strong>Recommended Cloud Fonts</strong></div><div className={`font-choice-list ${layout}`}>{(q ? WEB_FONTS.filter(matching) : WEB_FONTS.slice(0, 4)).map(fontButton)}</div>{!q && <details className="font-system-details"><summary>More cloud fonts</summary><div className={`font-choice-list ${layout}`}>{WEB_FONTS.slice(4).map(fontButton)}</div></details>}<details className="font-system-details"><summary>System &amp; device fonts</summary><div className={`font-choice-list ${layout}`}>{SYSTEM_FONTS.filter(matching).map(fontButton)}{deviceFonts.filter(matching).map(fontButton)}</div></details><button className="font-device-scan" type="button" onClick={() => void scanDeviceFonts()}>Scan device fonts</button>{deviceStatus && <p className="font-device-status" role="status">{deviceStatus}</p>}</section>
+        <section className="font-picker-section"><div className="font-picker-section-heading"><strong>Recommended Cloud Fonts</strong></div><div className={`font-choice-list ${layout}`}>{(q ? WEB_FONTS.filter(matching) : WEB_FONTS.slice(0, 4)).map(fontButton)}</div>{!q && <details className="font-system-details"><summary>More cloud fonts</summary><div className={`font-choice-list ${layout}`}>{WEB_FONTS.slice(4).map(fontButton)}</div></details>}<details className="font-system-details"><summary>System fonts</summary><div className={`font-choice-list ${layout}`}>{SYSTEM_FONTS.filter(matching).map(fontButton)}</div></details></section>
       </div>
     </section>
   );

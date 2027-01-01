@@ -131,13 +131,20 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
   const togglePopover = (key: FormattingPopoverKey) => setOpenPopovers((current) => ({ ...current, [key]: !current[key] }));
   const closePopover = (key: FormattingPopoverKey) => setOpenPopovers((current) => ({ ...current, [key]: false }));
   const closeAllPopovers = () => setOpenPopovers({ font: false, textColor: false, highlight: false });
-  const popoverPosition = (trigger: HTMLButtonElement | null, width: number, offset = 0): CSSProperties => {
+  const popoverPosition = (trigger: HTMLButtonElement | null, width: number, offset = 0, maxHeight?: number): CSSProperties => {
     const bounds = trigger?.getBoundingClientRect();
-    if (!bounds) return { position: 'fixed', top: 40, left: 8 };
+    if (!bounds) return { position: 'fixed', top: 40, left: 8, ...(maxHeight ? { maxHeight: Math.min(maxHeight, window.innerHeight - 48) } : {}) };
+    const preferredTop = bounds.bottom + 6;
+    const roomBelow = window.innerHeight - preferredTop - 8;
+    const roomAbove = bounds.top - 14;
+    const openAbove = Boolean(maxHeight && roomBelow < 240 && roomAbove > roomBelow);
+    const top = openAbove ? Math.max(8, bounds.top - Math.min(maxHeight ?? 0, roomAbove) - 6) : preferredTop;
+    const availableHeight = openAbove ? bounds.top - top - 6 : window.innerHeight - top - 8;
     return {
       position: 'fixed',
-      top: bounds.bottom + 6,
+      top,
       left: Math.max(8, Math.min(bounds.left + offset, window.innerWidth - width - 8)),
+      ...(maxHeight ? { maxHeight: Math.max(0, Math.min(maxHeight, availableHeight)) } : {}),
     };
   };
   const [formattingPreferences, setFormattingPreferences] = useState<FormattingPreferences>(() => readFormattingPreferences(ownerId));
@@ -344,7 +351,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
             </select>
             <div className="toolbar-popover-anchor font-popover-anchor"><button ref={fontTriggerRef} className="format-trigger font-format-trigger" type="button" disabled={!editable} aria-haspopup="dialog" aria-expanded={openPopovers.font} onClick={() => togglePopover('font')} title="Choose font">
               <span style={{ fontFamily: textStyle.fontFamily ? `'${textStyle.fontFamily.replace(/['"\\]/g, '')}', Arial, sans-serif` : 'Calibri, Arial, sans-serif' }}>{fontLabel}</span><span aria-hidden="true">⌄</span>
-            </button>{editable && openPopovers.font && <FontPickerPopover style={popoverPosition(fontTriggerRef.current, 158)} currentFont={textStyle.fontFamily ?? 'Calibri'} preferences={formattingPreferences} onSelect={recordFont} onTogglePinned={togglePinnedFont} onSync={() => writeFormattingPreferences(ownerId, formattingPreferences)} />}</div>
+            </button>{editable && openPopovers.font && <FontPickerPopover style={popoverPosition(fontTriggerRef.current, 340, 0, 620)} currentFont={textStyle.fontFamily ?? 'Calibri'} preferences={formattingPreferences} onSelect={recordFont} onTogglePinned={togglePinnedFont} onSync={() => writeFormattingPreferences(ownerId, formattingPreferences)} />}</div>
             <select aria-label="Font size" value={textStyle.fontSize ?? '10pt'} disabled={!editable} onChange={(event) => editor.chain().focus().setMark('textStyle', { fontSize: event.currentTarget.value || null }).run()}>
               <option value="8pt">8</option><option value="9pt">9</option><option value="10pt">10</option><option value="11pt">11</option><option value="12pt">12</option><option value="14pt">14</option><option value="16pt">16</option><option value="18pt">18</option><option value="20pt">20</option><option value="24pt">24</option><option value="12px">12 px</option><option value="14px">14 px</option><option value="16px">16 px</option><option value="18px">18 px</option><option value="20px">20 px</option><option value="24px">24 px</option><option value="28px">28 px</option><option value="32px">32 px</option>
             </select>

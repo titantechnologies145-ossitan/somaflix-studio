@@ -1348,7 +1348,6 @@ button { color: inherit; cursor: pointer; }
 .studio-app-editor .theme-font-pair button span { font-size: 9px; }
 .studio-app-editor .font-system-details { margin-top: 4px; border-top: 1px solid #302838; }
 .studio-app-editor .font-system-details summary { padding: 5px 2px 1px; color: #9b8fa5; font-size: 8px; cursor: pointer; }
-.studio-app-editor .font-device-scan { width: 100%; min-height: 20px !important; margin-top: 4px; font-size: 8px !important; }
 .studio-app-editor .text-color-popover { width: min(148px, calc(100vw - 20px)); }
 .studio-app-editor .text-color-popover .format-popover-heading { min-height: 22px; gap: 3px; }
 .studio-app-editor .text-color-popover .format-popover-heading strong, .studio-app-editor .highlight-popover .format-popover-heading strong { font-size: 9px; }
@@ -2149,4 +2148,214 @@ button { color: inherit; cursor: pointer; }
 #editor-secondary-ribbon .toolbar-group button:disabled {
   color: #b0a4ba;
   opacity: 0.62;
+}
+/* Larger Font Picker with responsive sizing and readable font choices. */
+.studio-app-editor .format-popover.font-picker-popover {
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: min(72vh, 620px);
+  padding: 14px;
+  border-radius: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.studio-app-editor .font-picker-topline {
+  position: static;
+  inset: auto;
+  min-height: 34px;
+  margin: 0 0 10px;
+  gap: 12px;
+}
+.studio-app-editor .font-picker-topline > strong {
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  color: #f5eef9;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.studio-app-editor .format-popover .font-layout-toggle { gap: 5px; }
+.studio-app-editor .format-popover .font-layout-toggle button {
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.studio-app-editor .format-popover .font-search {
+  height: 42px;
+  min-height: 42px;
+  margin: 0 0 10px;
+  padding: 0 12px;
+  gap: 9px;
+  border-radius: 9px;
+  font-size: 20px;
+}
+.studio-app-editor .format-popover .font-search input { font-size: 14px; }
+.studio-app-editor .font-picker-scroll { max-height: none; overflow: visible; padding: 0 2px 0 0; }
+.studio-app-editor .font-picker-section { padding: 10px 0 12px; }
+.studio-app-editor .font-picker-section-heading { gap: 8px; }
+.studio-app-editor .font-picker-section-heading strong { color: #eee2f5; font-size: 14px; font-weight: 700; }
+.studio-app-editor .font-picker-section-heading > small,
+.studio-app-editor .font-sync small { color: #b6a6c2; font-size: 11px; }
+.studio-app-editor .font-sync { gap: 7px; }
+.studio-app-editor .format-popover .font-sync button { min-height: 30px; padding: 4px 10px; border-radius: 7px; font-size: 12px; }
+.studio-app-editor .font-picker-empty { margin: 8px 0 0; color: #c5b6d0; font-size: 12px; line-height: 1.4; white-space: normal; }
+.studio-app-editor .font-choice-list.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.studio-app-editor .font-choice-list.list { grid-template-columns: minmax(0, 1fr); gap: 5px; margin-top: 8px; }
+.studio-app-editor .font-picker-item { gap: 5px; }
+.studio-app-editor .font-picker-item .font-choice {
+  min-height: 42px !important;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.studio-app-editor .font-preview-sample { width: 26px; font-size: 20px; }
+.studio-app-editor .font-choice-copy { min-width: 0; display: grid; align-items: start; justify-content: initial; gap: 3px; }
+.studio-app-editor .font-choice-copy strong { color: #f2e9f7; font-size: 13px; font-weight: 600; }
+.studio-app-editor .font-choice-copy small { color: #c2b1ce; font-size: 10px; line-height: 1.2; white-space: normal; }
+.studio-app-editor .font-choice-list.list .font-choice-copy { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.studio-app-editor .font-choice-list.list .font-choice-copy small { white-space: nowrap; }
+.studio-app-editor .format-popover .font-pin { width: 32px; min-width: 32px; min-height: 32px !important; padding: 4px !important; font-size: 16px !important; }
+.studio-app-editor .theme-font-list { grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 8px; }
+.studio-app-editor .theme-font-pair.theme-font-default {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px;
+  border-color: #392b49;
+  border-radius: 8px;
+  background: #140e1a;
+}
+.studio-app-editor .theme-font-pair.theme-font-default button { min-height: 38px; padding: 6px 8px; font-size: 12px; }
+.studio-app-editor .theme-font-pair.theme-font-default button span { font-size: 12px; }
+.studio-app-editor .font-system-details { margin-top: 7px; }
+.studio-app-editor .font-system-details summary { padding: 7px 3px 3px; color: #cbb9d7; font-size: 12px; }
+
+/* Theme font options keep their names readable inside the toolbar popover. */
+.studio-app-editor .font-picker-popover .theme-font-pair button {
+  box-sizing: border-box;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 42px !important;
+}
+.studio-app-editor .font-picker-popover .theme-font-pair.theme-font-default {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.studio-app-editor .font-picker-popover .theme-font-pair.theme-font-default button {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  text-align: left;
+}
+.studio-app-editor .theme-font-option {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.studio-app-editor .theme-font-option strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #f2e9f7;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-app-editor .font-picker-popover .theme-font-pair button .theme-font-option small {
+  width: auto;
+  min-width: 0;
+  flex: 0 0 auto;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: #30203d;
+  color: #d7bce8;
+  font-size: 10px;
+  line-height: 1.2;
+}
+.studio-app-editor .font-picker-popover .theme-font-more .theme-font-pair {
+  grid-template-columns: 68px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+}
+.studio-app-editor .font-picker-popover .theme-font-more .theme-font-pair > strong {
+  grid-row: span 2;
+  overflow: visible;
+  color: #cdb8dc;
+  font-size: 11px;
+  white-space: normal;
+}
+.studio-app-editor .font-picker-popover .theme-font-more .theme-font-pair button {
+  min-height: 34px;
+  padding: 5px 8px;
+}
+.studio-app-editor .font-picker-popover .theme-font-more .theme-font-option small {
+  padding: 0;
+  background: transparent;
+  color: #bca8ca;
+}
+
+/* Keep the layout toggle and Sync action readable inside toolbar-scoped popovers. */
+.studio-app-editor .font-picker-popover .font-layout-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+.studio-app-editor .font-picker-popover .font-layout-toggle > button,
+.studio-app-editor .font-picker-popover .font-sync > button {
+  box-sizing: border-box;
+  width: auto !important;
+  min-width: 48px !important;
+  max-width: none;
+  height: 30px !important;
+  min-height: 30px !important;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px !important;
+  border: 1px solid #49345a;
+  border-radius: 7px;
+  color: #d8c8e2;
+  font-size: 12px !important;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.studio-app-editor .font-picker-popover .font-layout-toggle > button.active {
+  border-color: #8e55b3;
+  background: #352044;
+  color: #fff;
+}
+.studio-app-editor .font-picker-popover .font-layout-toggle > button:hover,
+.studio-app-editor .font-picker-popover .font-layout-toggle > button:focus-visible,
+.studio-app-editor .font-picker-popover .font-sync > button:hover,
+.studio-app-editor .font-picker-popover .font-sync > button:focus-visible {
+  border-color: #b66de1;
+  background: #402650;
+  color: #fff;
+  box-shadow: 0 0 0 2px #a958d326;
+  outline: none;
+}
+.studio-app-editor .font-picker-popover .font-sync {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.studio-app-editor .font-picker-popover .font-sync > small {
+  white-space: nowrap;
 }
