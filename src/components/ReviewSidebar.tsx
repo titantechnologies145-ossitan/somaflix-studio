@@ -302,12 +302,12 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
         <button className="studio-icon-button review-collapse-button" onClick={onCollapse} type="button" aria-label="Collapse inspector" aria-expanded="true" title="Collapse Inspector"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M8.2 4.8 13.4 10l-5.2 5.2M13 10H5" /></svg></button>
       </div>
       <div className="review-tabs" role="tablist" aria-label="Inspector sections">
-        <button role="tab" aria-selected={panel === 'comments'} className={panel === 'comments' ? 'active' : ''} onClick={() => onPanelChange('comments')} type="button">Comments <span>{visibleComments.filter((comment) => !comment.resolved).length}</span></button>
-        <button role="tab" aria-selected={panel === 'story-bible'} className={panel === 'story-bible' ? 'active' : ''} onClick={() => onPanelChange('story-bible')} type="button">Story Bible <span>{notes.length}</span></button>
-        <button role="tab" aria-selected={panel === 'snapshots'} className={panel === 'snapshots' ? 'active' : ''} onClick={() => onPanelChange('snapshots')} type="button">Snapshots <span>{snapshots.length}</span></button>
-        <button role="tab" aria-selected={panel === 'checks'} className={panel === 'checks' ? 'active' : ''} onClick={() => onPanelChange('checks')} type="button">Checks</button>
-        <button role="tab" aria-selected={panel === 'publish'} className={panel === 'publish' ? 'active' : ''} onClick={() => onPanelChange('publish')} type="button">Publish</button>
-        <button role="tab" aria-selected={panel === 'beta'} className={panel === 'beta' ? 'active' : ''} onClick={() => onPanelChange('beta')} type="button">Reader feedback <span>{betaFeedback.length}</span></button>
+        <button role="tab" aria-selected={panel === 'comments'} className={panel === 'comments' ? 'active' : ''} onClick={() => onPanelChange('comments')} type="button"><span className="review-tab-label">Comments</span><span className="review-tab-count">{visibleComments.filter((comment) => !comment.resolved).length}</span></button>
+        <button role="tab" aria-selected={panel === 'story-bible'} className={panel === 'story-bible' ? 'active' : ''} onClick={() => onPanelChange('story-bible')} type="button"><span className="review-tab-label">Story Bible</span><span className="review-tab-count">{notes.length}</span></button>
+        <button role="tab" aria-selected={panel === 'snapshots'} className={panel === 'snapshots' ? 'active' : ''} onClick={() => onPanelChange('snapshots')} type="button"><span className="review-tab-label">Snapshots</span><span className="review-tab-count">{snapshots.length}</span></button>
+        <button role="tab" aria-selected={panel === 'checks'} className={panel === 'checks' ? 'active' : ''} onClick={() => onPanelChange('checks')} type="button"><span className="review-tab-label">Checks</span></button>
+        <button role="tab" aria-selected={panel === 'publish'} className={panel === 'publish' ? 'active' : ''} onClick={() => onPanelChange('publish')} type="button"><span className="review-tab-label">Publish</span></button>
+        <button role="tab" aria-selected={panel === 'beta'} className={panel === 'beta' ? 'active' : ''} onClick={() => onPanelChange('beta')} type="button"><span className="review-tab-label">Reader feedback</span><span className="review-tab-count">{betaFeedback.length}</span></button>
       </div>
       <div className="review-reader-link-row">
         <button className="review-reader-link-button" onClick={() => void copyReaderLink()} type="button" aria-label={readerLink ? 'Copy Somaflix reader link' : 'Add a reader link in Publish'} title={readerLink ? 'Copy Somaflix reader link' : 'Add a reader link in Publish'}>
