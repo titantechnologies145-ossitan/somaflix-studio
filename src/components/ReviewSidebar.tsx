@@ -3,6 +3,7 @@ import type { BetaFeedback, BetaLink, Chapter, ChapterSnapshot, PublishMetadata,
 import type { BetaLinkInput } from '../lib/studioPersistence';
 import { StyleChecksPanel } from './StyleChecksPanel';
 import { PublishMetadataPanel } from './PublishMetadataPanel';
+import { BetaLinksPanel } from './BetaLinksPanel';
 
 interface ReviewSidebarProps {
   chapter: Chapter;
@@ -300,12 +301,13 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
         <h2 className="studio-overline">Inspector</h2>
         <button className="studio-icon-button review-collapse-button" onClick={onCollapse} type="button" aria-label="Collapse inspector" aria-expanded="true" title="Collapse Inspector"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M8.2 4.8 13.4 10l-5.2 5.2M13 10H5" /></svg></button>
       </div>
-      <div className="review-tabs" role="tablist">
-        <button className={panel === 'comments' ? 'active' : ''} onClick={() => onPanelChange('comments')} type="button">Comments <span>{visibleComments.filter((comment) => !comment.resolved).length}</span></button>
-        <button className={panel === 'story-bible' ? 'active' : ''} onClick={() => onPanelChange('story-bible')} type="button">Story Bible <span>{notes.length}</span></button>
-        <button className={panel === 'snapshots' ? 'active' : ''} onClick={() => onPanelChange('snapshots')} type="button">Snapshots <span>{snapshots.length}</span></button>
-        <button className={panel === 'checks' ? 'active' : ''} onClick={() => onPanelChange('checks')} type="button">Checks</button>
-        <button className={panel === 'publish' ? 'active' : ''} onClick={() => onPanelChange('publish')} type="button">Publish</button>
+      <div className="review-tabs" role="tablist" aria-label="Inspector sections">
+        <button role="tab" aria-selected={panel === 'comments'} className={panel === 'comments' ? 'active' : ''} onClick={() => onPanelChange('comments')} type="button">Comments <span>{visibleComments.filter((comment) => !comment.resolved).length}</span></button>
+        <button role="tab" aria-selected={panel === 'story-bible'} className={panel === 'story-bible' ? 'active' : ''} onClick={() => onPanelChange('story-bible')} type="button">Story Bible <span>{notes.length}</span></button>
+        <button role="tab" aria-selected={panel === 'snapshots'} className={panel === 'snapshots' ? 'active' : ''} onClick={() => onPanelChange('snapshots')} type="button">Snapshots <span>{snapshots.length}</span></button>
+        <button role="tab" aria-selected={panel === 'checks'} className={panel === 'checks' ? 'active' : ''} onClick={() => onPanelChange('checks')} type="button">Checks</button>
+        <button role="tab" aria-selected={panel === 'publish'} className={panel === 'publish' ? 'active' : ''} onClick={() => onPanelChange('publish')} type="button">Publish</button>
+        <button role="tab" aria-selected={panel === 'beta'} className={panel === 'beta' ? 'active' : ''} onClick={() => onPanelChange('beta')} type="button">Reader feedback <span>{betaFeedback.length}</span></button>
       </div>
       <div className="review-reader-link-row">
         <button className="review-reader-link-button" onClick={() => void copyReaderLink()} type="button" aria-label={readerLink ? 'Copy Somaflix reader link' : 'Add a reader link in Publish'} title={readerLink ? 'Copy Somaflix reader link' : 'Add a reader link in Publish'}>
@@ -390,7 +392,9 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
       ) : panel === 'checks' ? (
         <StyleChecksPanel chapter={chapter} chapters={chapters} bookTitle={bookTitle} bookAuthor={bookAuthor} language={language} onSelectChapter={onSelectChapter} />
       ) : panel === 'publish' ? (
-        <PublishMetadataPanel bookTitle={bookTitle} author={bookAuthor} metadata={publishMetadata} onChange={onPublishMetadataChange} chapters={chapters} betaLinks={betaLinks} betaFeedback={betaFeedback} onCreateBetaLink={onCreateBetaLink} onDeactivateBetaLink={onDeactivateBetaLink} onDeleteBetaLink={onDeleteBetaLink} />
+        <PublishMetadataPanel bookTitle={bookTitle} author={bookAuthor} metadata={publishMetadata} onChange={onPublishMetadataChange} />
+      ) : panel === 'beta' ? (
+        <BetaLinksPanel chapters={chapters} links={betaLinks} feedback={betaFeedback} onCreate={onCreateBetaLink} onDeactivate={onDeactivateBetaLink} onDelete={onDeleteBetaLink} />
       ) : (
         null
       )}

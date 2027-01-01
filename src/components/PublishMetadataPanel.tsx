@@ -1,19 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { BetaFeedback, BetaLink, Chapter, PublishMetadata } from '../types/studio';
-import type { BetaLinkInput } from '../lib/studioPersistence';
-import { BetaLinksPanel } from './BetaLinksPanel';
+import type { PublishMetadata } from '../types/studio';
 
 interface PublishMetadataPanelProps {
   bookTitle: string;
   author: string;
   metadata: PublishMetadata;
   onChange: (metadata: PublishMetadata) => void;
-  chapters: Chapter[];
-  betaLinks: BetaLink[];
-  betaFeedback: BetaFeedback[];
-  onCreateBetaLink: (input: BetaLinkInput) => Promise<void>;
-  onDeactivateBetaLink: (link: BetaLink) => Promise<void>;
-  onDeleteBetaLink: (link: BetaLink) => Promise<void>;
 }
 
 function toSlug(value: string) {
@@ -28,7 +20,7 @@ function splitTags(value: string) {
   return value.split(',').map((tag) => tag.trim()).filter(Boolean);
 }
 
-export function PublishMetadataPanel({ bookTitle, author, metadata, onChange, chapters, betaLinks, betaFeedback, onCreateBetaLink, onDeactivateBetaLink, onDeleteBetaLink }: PublishMetadataPanelProps) {
+export function PublishMetadataPanel({ bookTitle, author, metadata, onChange }: PublishMetadataPanelProps) {
   const [draft, setDraft] = useState(metadata);
   const [copied, setCopied] = useState(false);
   const lastExternal = useRef(JSON.stringify(metadata));
@@ -125,7 +117,6 @@ export function PublishMetadataPanel({ bookTitle, author, metadata, onChange, ch
         {readiness.map((item) => <div className="publish-check" key={item.label}><span className={item.complete ? 'complete' : ''}>{item.complete ? '✓' : '○'}</span>{item.label}</div>)}
         <div className="publish-check optional"><span>○</span>Cover art and ISBNs are optional metadata</div>
       </div>
-      <BetaLinksPanel chapters={chapters} links={betaLinks} feedback={betaFeedback} onCreate={onCreateBetaLink} onDeactivate={onDeactivateBetaLink} onDelete={onDeleteBetaLink} />
     </section>
   );
 }

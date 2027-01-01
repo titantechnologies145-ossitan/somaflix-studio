@@ -1919,3 +1919,39 @@ button { color: inherit; cursor: pointer; }
   .studio-app-editor .style-checks-refresh { min-height: 30px; padding-inline: 7px; font-size: 10px; }
   .studio-app-editor .snapshot-row-actions { flex-direction: column; }
 }
+
+
+/* Inspector tab and comment alignment refinements */
+.studio-app-editor .review-tabs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+.studio-app-editor .review-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 7px 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+.studio-app-editor .review-tabs button span {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.studio-app-editor .comment-author {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+}
+.studio-app-editor .comment-author > div:not(.comment-menu-wrap) {
+  display: grid;
+  min-width: 0;
+}
+.studio-app-editor .comment-author > .comment-menu-wrap {
+  display: block;
+  justify-self: end;
+  margin-left: 0;
+}
