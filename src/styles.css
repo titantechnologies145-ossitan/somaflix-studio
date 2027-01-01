@@ -1995,3 +1995,18 @@ button { color: inherit; cursor: pointer; }
   font-size: 10px;
   line-height: 1;
 }
+
+
+/* Increase formatting tool text size without changing canvas geometry. */
+.studio-app-editor .editor-toolbar .toolbar-group select {
+  font-size: 11px;
+}
+.studio-app-editor .editor-toolbar .toolbar-block-group .font-format-trigger {
+  font-size: 11px;
+}
+.studio-app-editor .editor-toolbar .toolbar-group button {
+  font-size: 12px;
+}
+.studio-app-editor .editor-toolbar .toolbar-more-toggle {
+  font-size: 11px;
+}
