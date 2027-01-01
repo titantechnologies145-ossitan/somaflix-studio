@@ -331,7 +331,7 @@ button { color: inherit; cursor: pointer; }
 .review-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 15px 14px; padding: 3px; border: 1px solid var(--studio-line); border-radius: 9px; background: #0a0710; }
 .review-tabs button { border: 0; border-radius: 6px; padding: 9px 7px; background: transparent; color: var(--studio-muted); font-size: 11px; }
 .review-tabs button.active { background: var(--studio-panel-3); color: #fff; }
-.review-tabs button span { display: inline-grid; min-width: 16px; height: 16px; place-items: center; margin-left: 3px; border-radius: 50%; background: #63318a; color: #e8d5f5; font-size: 9px; }
+.review-tabs button .review-tab-count { display: inline-grid; min-width: 16px; height: 16px; place-items: center; margin-left: 3px; border-radius: 50%; background: #63318a; color: #e8d5f5; font-size: 9px; }
 .story-bible-panel { padding: 0 15px 24px; }
 .story-note-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin: 0 2px 11px; }
 .story-note-toolbar > div { display: grid; gap: 3px; }
@@ -969,7 +969,7 @@ button { color: inherit; cursor: pointer; }
 .studio-app-editor .editor-page p { margin-bottom: 12px; }
 .studio-app-editor .review-tabs { margin: 0 12px 12px; padding: 5px; gap: 5px; }
 .studio-app-editor .review-tabs button { min-width: 0; padding: 6px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; }
-.studio-app-editor .review-tabs button span { min-width: 14px; height: 14px; font-size: 8px; }
+.studio-app-editor .review-tabs button .review-tab-count { min-width: 14px; height: 14px; font-size: 8px; }
 .studio-app-editor .story-bible-panel { padding-inline: 13px; }
 .studio-app-editor .story-note-filters { gap: 5px; }
 .studio-app-editor .story-note-filters button { flex: 0 0 auto; padding: 5px 7px; white-space: nowrap; }
@@ -1775,7 +1775,7 @@ button { color: inherit; cursor: pointer; }
 }
 .studio-app-editor .review-tabs button:hover { background: #21152e; color: #fff; }
 .studio-app-editor .review-tabs button.active { background: #2a1838; color: #fff; box-shadow: inset 0 0 0 1px #603b7a; }
-.studio-app-editor .review-tabs button span { min-width: 18px; height: 18px; margin-left: 4px; font-size: 10px; }
+.studio-app-editor .review-tabs button .review-tab-count { min-width: 18px; height: 18px; margin-left: 4px; font-size: 10px; }
 .studio-app-editor .review-reader-link-row { display: grid; gap: 5px; margin: 0 12px 13px; }
 .studio-app-editor .review-reader-link-button {
   display: flex;
@@ -1936,7 +1936,7 @@ button { color: inherit; cursor: pointer; }
   text-align: center;
   white-space: nowrap;
 }
-.studio-app-editor .review-tabs button span {
+.studio-app-editor .review-tabs button .review-tab-count {
   flex: 0 0 auto;
   margin: 0;
 }
@@ -1972,6 +1972,14 @@ button { color: inherit; cursor: pointer; }
   display: block;
   flex: 0 1 auto;
   min-width: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   text-align: center;
   overflow-wrap: normal;
 }
