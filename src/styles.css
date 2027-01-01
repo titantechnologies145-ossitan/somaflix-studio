@@ -1757,3 +1757,165 @@ button { color: inherit; cursor: pointer; }
   font-size: 11px;
 }
 .studio-app-editor .binder-chapter-menu-popover > strong { padding-inline: 9px; font-size: 9px; }
+
+/* Inspector readability and controls */
+.studio-app-editor .review-sidebar-heading { padding: 16px 14px 13px; }
+.studio-app-editor .review-sidebar-heading h2 { color: #d8b5f3; font-size: 11px; letter-spacing: .12em; }
+.studio-app-editor .review-tabs { margin: 0 12px 9px; padding: 5px; gap: 5px; }
+.studio-app-editor .review-tabs button {
+  min-width: 0;
+  min-height: 34px;
+  padding: 7px 8px;
+  color: #c7b8d2;
+  overflow: visible;
+  font: 500 11.5px/1.2 'DM Sans', Inter, sans-serif;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.studio-app-editor .review-tabs button:hover { background: #21152e; color: #fff; }
+.studio-app-editor .review-tabs button.active { background: #2a1838; color: #fff; box-shadow: inset 0 0 0 1px #603b7a; }
+.studio-app-editor .review-tabs button span { min-width: 18px; height: 18px; margin-left: 4px; font-size: 10px; }
+.studio-app-editor .review-reader-link-row { display: grid; gap: 5px; margin: 0 12px 13px; }
+.studio-app-editor .review-reader-link-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 35px;
+  padding: 0 11px;
+  border: 1px solid #69418a;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #20142d, #160f20);
+  color: #e3c6f7;
+  font: 600 12px/1 'DM Sans', Inter, sans-serif;
+  text-align: left;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+.studio-app-editor .review-reader-link-button:hover { transform: translateY(-1px); border-color: #a85fe2; background: #251433; color: #fff; }
+.studio-app-editor .review-reader-link-button:focus-visible { outline: 2px solid #d8a8ff; outline-offset: 2px; }
+.studio-app-editor .review-reader-link-button svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.studio-app-editor .review-reader-link-button .reader-link-arrow { margin-left: auto; color: #b785dd; font-size: 15px; }
+.studio-app-editor .reader-link-message { color: #cbb6d8; font-size: 11px; line-height: 1.35; }
+.studio-app-editor .comment-list,
+.studio-app-editor .story-bible-panel,
+.studio-app-editor .snapshot-panel-page,
+.studio-app-editor .publish-panel { padding-inline: 13px; }
+.studio-app-editor .review-filter-row { min-height: 25px; color: #dfd3e8; font-size: 13px; font-weight: 600; }
+.studio-app-editor .comment-scope-toggle button { min-height: 31px; padding: 6px 10px; color: #c9bbd5; font-size: 11px; }
+.studio-app-editor .comment-scope-toggle button.active { color: #f3e8ff; }
+.studio-app-editor .review-comment { padding: 12px; }
+.studio-app-editor .comment-author strong { color: #f2eaf6; font-size: 13px; }
+.studio-app-editor .comment-author small { color: #bcaacb; font-size: 11px; }
+.studio-app-editor .comment-avatar { width: 30px; height: 30px; font-size: 10px; }
+.studio-app-editor .comment-location { margin-top: 10px; color: #d195f3; font-size: 10px; }
+.studio-app-editor .review-comment p { color: #ded3e7; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.studio-app-editor .comment-actions { align-items: center; }
+.studio-app-editor .comment-actions button { min-height: 32px; padding: 0 10px; border: 1px solid #654080; border-radius: 7px; background: #21142d; color: #e4bfff; font-size: 11px; }
+.studio-app-editor .comment-actions button:hover { border-color: #a85fe2; color: #fff; }
+.studio-app-editor .resolved-label { font-size: 11px; }
+.studio-app-editor .comment-menu-wrap { position: relative; flex: 0 0 auto; margin-left: auto; }
+.studio-app-editor .comment-more-button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid #382747;
+  border-radius: 8px;
+  background: #1a1124;
+  color: #d2c2de;
+}
+.studio-app-editor .comment-more-button:hover,
+.studio-app-editor .comment-more-button[aria-expanded='true'] { border-color: #8452a6; background: #2a1838; color: #fff; }
+.studio-app-editor .comment-more-button svg { width: 16px; height: 16px; fill: currentColor; }
+.studio-app-editor .comment-actions-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 5px);
+  right: 0;
+  display: grid;
+  width: 174px;
+  padding: 5px;
+  border: 1px solid #543866;
+  border-radius: 9px;
+  background: #17101f;
+  box-shadow: 0 14px 30px #0009;
+}
+.studio-app-editor .comment-actions-menu button { min-height: 32px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: #e2d5ea; font: 500 12px 'DM Sans', Inter, sans-serif; text-align: left; }
+.studio-app-editor .comment-actions-menu button:hover { background: #2a1838; color: #fff; }
+.studio-app-editor .comment-actions-menu button.danger { color: #f0a9b2; }
+.studio-app-editor .comment-actions-menu button:disabled { cursor: wait; opacity: .55; }
+.studio-app-editor .comment-report-form { display: grid; gap: 9px; margin-top: 12px; padding: 10px; border: 1px solid #4b315d; border-radius: 9px; background: #120c19; }
+.studio-app-editor .comment-report-form label { display: grid; gap: 5px; color: #d1c0dc; font-size: 11px; }
+.studio-app-editor .comment-report-form select,
+.studio-app-editor .comment-report-form textarea { width: 100%; box-sizing: border-box; padding: 8px 9px; border: 1px solid #3a2947; border-radius: 7px; background: #0b0810; color: #f0e8f5; font: 12px/1.4 'DM Sans', Inter, sans-serif; }
+.studio-app-editor .comment-report-form textarea { min-height: 65px; resize: vertical; }
+.studio-app-editor .comment-report-form select:focus,
+.studio-app-editor .comment-report-form textarea:focus { outline: 2px solid #9a61c2; outline-offset: 1px; }
+.studio-app-editor .comment-report-form > div { display: flex; justify-content: flex-end; gap: 7px; }
+.studio-app-editor .comment-report-form > div button { min-height: 31px; padding: 0 10px; border: 1px solid #4b355d; border-radius: 7px; background: #21152c; color: #d9c6e7; font-size: 11px; }
+.studio-app-editor .comment-report-form > div button[type='submit'] { border-color: #914ac2; background: #6c2c9a; color: #fff; }
+.studio-app-editor .comment-report-form > div button:disabled { cursor: wait; opacity: .55; }
+.studio-app-editor .comment-report-status { margin: 10px 0 0 !important; color: #a8e0bd !important; font-size: 11px !important; }
+.studio-app-editor .add-comment-button { min-height: 36px; color: #e1b3ff; font-size: 12px; }
+.studio-app-editor .snapshot-heading strong,
+.studio-app-editor .story-note-toolbar strong,
+.studio-app-editor .publish-heading strong { color: #f0e7f5; font-size: 14px; }
+.studio-app-editor .snapshot-composer input { min-height: 34px; font-size: 12px; }
+.studio-app-editor .snapshot-composer button { min-height: 34px; padding-inline: 11px; font-size: 11px; }
+.studio-app-editor .snapshot-row { align-items: flex-start; gap: 9px; padding-block: 11px; }
+.studio-app-editor .snapshot-row > div:first-child { gap: 5px; }
+.studio-app-editor .snapshot-row strong { color: #f0e7f5; font-size: 12px; }
+.studio-app-editor .snapshot-row small { color: #b9a8c8; font-size: 10px; line-height: 1.4; }
+.studio-app-editor .snapshot-row-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.studio-app-editor .snapshot-row-actions button { min-height: 31px; padding-inline: 9px; font-size: 11px; }
+.studio-app-editor .snapshot-row-actions .snapshot-delete-button { border-color: #6a394b; background: #21121b; color: #f0abb9; }
+.studio-app-editor .snapshot-row-actions .snapshot-delete-button:hover:not(:disabled) { border-color: #b85c76; background: #321721; }
+.studio-app-editor .style-checks-panel { padding-inline: 13px; }
+.studio-app-editor .style-checks-heading { align-items: center; }
+.studio-app-editor .style-checks-heading strong { color: #f0e7f5; font-size: 14px; }
+.studio-app-editor .style-checks-heading-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.studio-app-editor .style-checks-clear,
+.studio-app-editor .style-checks-refresh { min-height: 31px; padding: 0 9px; font-size: 11px; }
+.studio-app-editor .style-checks-clear { border: 1px solid #60445f; border-radius: 7px; background: #1c1420; color: #d7c2d6; }
+.studio-app-editor .style-checks-clear:hover:not(:disabled) { border-color: #9867a0; color: #fff; }
+.studio-app-editor .style-checks-clear:disabled { cursor: default; opacity: .48; }
+.studio-app-editor .style-checks-refresh { font-size: 11px; }
+.studio-app-editor .style-checks-mode button,
+.studio-app-editor .style-checks-scope button { min-height: 31px; padding: 6px 9px; color: #cabbda; font-size: 11px; }
+.studio-app-editor .style-checks-summary strong { font-size: 16px; }
+.studio-app-editor .style-checks-summary span { color: #c0afcd; font: 10px/1.35 'DM Sans', Inter, sans-serif; }
+.studio-app-editor .style-checks-section-heading { color: #eee4f3; font-size: 12px; }
+.studio-app-editor .style-checks-section-heading span { color: #bfaecc; font-size: 10px; }
+.studio-app-editor .style-checks-empty { color: #c0b1ca; font-size: 12px; }
+.studio-app-editor .style-flag { color: #ded2e7; }
+.studio-app-editor .style-flag strong { color: #f0e7f5; font-size: 12px; }
+.studio-app-editor .style-flag small { color: #c0b1ca; font-size: 11px; }
+.studio-app-editor .style-checks-disclaimer { color: #b9a9c4; font: 11px/1.45 'DM Sans', Inter, sans-serif; }
+.studio-app-editor .accessibility-status.cleared { border-color: #5b4762; background: #18121d; color: #d9c7e3; }
+.studio-app-editor .story-note-add,
+.studio-app-editor .story-note-editor-actions button,
+.studio-app-editor .publish-link-card button { min-height: 33px; padding-inline: 10px; font-size: 11px; }
+.studio-app-editor .story-note-search { height: 36px; color: #f0e8f5; font-size: 12px; }
+.studio-app-editor .story-note-filters { gap: 6px; }
+.studio-app-editor .story-note-filters button { min-height: 29px; padding: 5px 9px; color: #c8b9d3; font-size: 11px; }
+.studio-app-editor .story-note-card > strong { color: #f0e7f5; font-size: 13px; }
+.studio-app-editor .story-note-card p { color: #d4c8de; font-size: 12px; }
+.studio-app-editor .story-note-card small { color: #b8a8c4; font-size: 10px; }
+.studio-app-editor .story-note-actions button { min-height: 30px; padding-inline: 5px; color: #d5a1f2; font-size: 11px; }
+.studio-app-editor .publish-field { color: #d3c4dd; font-size: 11px; }
+.studio-app-editor .publish-field input,
+.studio-app-editor .publish-field textarea,
+.studio-app-editor .publish-field select { color: #f0e8f5; font-size: 12px; }
+.studio-app-editor .publish-help,
+.studio-app-editor .publish-check { color: #c3b3ce; font-size: 11px; }
+.studio-app-editor .publish-readiness-heading strong { font-size: 12px; }
+.studio-app-editor .publish-readiness-heading span { font-size: 10px; }
+
+@media (max-width: 600px) {
+  .studio-app-editor .style-checks-heading-actions { gap: 4px; }
+  .studio-app-editor .style-checks-clear,
+  .studio-app-editor .style-checks-refresh { min-height: 30px; padding-inline: 7px; font-size: 10px; }
+  .studio-app-editor .snapshot-row-actions { flex-direction: column; }
+}

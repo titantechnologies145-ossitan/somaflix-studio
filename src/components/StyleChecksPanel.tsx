@@ -46,6 +46,8 @@ export function StyleChecksPanel({ chapter, chapters, bookTitle, bookAuthor, lan
   const [accessibilityResult, setAccessibilityResult] = useState<AccessibilityCheckResult>(() => runAccessibilityChecks([chapter], { title: bookTitle, author: bookAuthor, language }));
   const [isChecking, setIsChecking] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [styleFlagsCleared, setStyleFlagsCleared] = useState(false);
+  const [accessibilityFlagsCleared, setAccessibilityFlagsCleared] = useState(false);
   const documents = useMemo(() => scope === 'chapter' ? [chapter] : chapters, [chapter, chapters, scope]);
   const metadata = useMemo(() => ({ title: bookTitle, author: bookAuthor, language }), [bookAuthor, bookTitle, language]);
 
@@ -54,20 +56,29 @@ export function StyleChecksPanel({ chapter, chapters, bookTitle, bookAuthor, lan
     const timer = window.setTimeout(() => {
       setResult(documents.length ? runStyleChecks(documents) : emptyResult());
       setAccessibilityResult(runAccessibilityChecks(documents, metadata));
+      setStyleFlagsCleared(false);
+      setAccessibilityFlagsCleared(false);
       setIsChecking(false);
     }, 280);
     return () => window.clearTimeout(timer);
   }, [documents, metadata, refreshKey]);
 
+  const clearFlags = () => {
+    setStyleFlagsCleared(true);
+    setAccessibilityFlagsCleared(true);
+  };
+  const hasVisibleFlags = (result.flags.length > 0 && !styleFlagsCleared)
+    || (accessibilityResult.issueCount > 0 && !accessibilityFlagsCleared);
+
   return (
     <section className="style-checks-panel" aria-label="Style and accessibility checks">
       <div className="style-checks-heading">
         <div><span className="studio-overline">Manuscript analysis</span><strong>Checks</strong></div>
-        <button className="style-checks-refresh" disabled={isChecking} onClick={() => setRefreshKey((key) => key + 1)} type="button">{isChecking ? 'Checking…' : 'Refresh'}</button>
+        <div className="style-checks-heading-actions"><button className="style-checks-clear" disabled={!hasVisibleFlags} onClick={clearFlags} type="button" title="Hide all current check flags until checks refresh">Clear flags</button><button className="style-checks-refresh" disabled={isChecking} onClick={() => setRefreshKey((key) => key + 1)} type="button">{isChecking ? 'Checking…' : 'Refresh'}</button></div>
       </div>
       <div className="style-checks-mode" role="tablist" aria-label="Check type">
         <button className={checkMode === 'style' ? 'active' : ''} onClick={() => setCheckMode('style')} type="button">Style</button>
-        <button className={checkMode === 'accessibility' ? 'active' : ''} onClick={() => setCheckMode('accessibility')} type="button">Accessibility <span>{accessibilityResult.issueCount || '✓'}</span></button>
+        <button className={checkMode === 'accessibility' ? 'active' : ''} onClick={() => setCheckMode('accessibility')} type="button">Accessibility <span>{accessibilityFlagsCleared ? '✓' : accessibilityResult.issueCount || '✓'}</span></button>
       </div>
       <div className="style-checks-scope" role="group" aria-label="Checks scope">
         <button className={scope === 'chapter' ? 'active' : ''} onClick={() => setScope('chapter')} type="button">This chapter</button>
@@ -88,8 +99,8 @@ export function StyleChecksPanel({ chapter, chapters, bookTitle, bookAuthor, lan
             ) : <p className="style-checks-empty">No repeated meaningful words detected.</p>}
           </div>
           <div className="style-checks-section">
-            <div className="style-checks-section-heading"><strong>Review flags</strong><span>{result.flags.length}</span></div>
-            {result.flags.length ? (
+            <div className="style-checks-section-heading"><strong>Review flags</strong><span>{styleFlagsCleared ? 0 : result.flags.length}</span></div>
+            {styleFlagsCleared ? <p className="style-checks-empty">Flags cleared from this view. Refresh checks to show current findings.</p> : result.flags.length ? (
               <ul className="style-checks-flags">{result.flags.map((flag, index) => <li className={`style-flag ${flag.kind}`} key={`${flag.kind}-${index}`}><span>{flag.kind === 'repetition' ? '↻' : flag.kind === 'sentence' ? '¶' : flag.kind === 'passive' ? '◇' : '·'}</span><div><strong>{flag.message}</strong>{flag.detail && <small>{flag.detail}</small>}</div></li>)}</ul>
             ) : <p className="style-checks-empty">No style flags for this scope.</p>}
           </div>
@@ -97,11 +108,11 @@ export function StyleChecksPanel({ chapter, chapters, bookTitle, bookAuthor, lan
         </>
       ) : (
         <>
-          <div className={`accessibility-status ${accessibilityResult.issueCount ? 'has-issues' : 'all-clear'}`} role="status">
-            <strong>{accessibilityResult.issueCount ? `${accessibilityResult.issueCount} issue${accessibilityResult.issueCount === 1 ? '' : 's'}` : 'All clear'}</strong>
+          <div className={`accessibility-status ${accessibilityFlagsCleared ? 'cleared' : accessibilityResult.issueCount ? 'has-issues' : 'all-clear'}`} role="status">
+            <strong>{accessibilityFlagsCleared ? 'Flags cleared' : accessibilityResult.issueCount ? `${accessibilityResult.issueCount} issue${accessibilityResult.issueCount === 1 ? '' : 's'}` : 'All clear'}</strong>
             <small>{accessibilityResult.imagesChecked} images · {accessibilityResult.headingsChecked} headings · EPUB metadata checked</small>
           </div>
-          {accessibilityResult.issues.length ? (
+          {accessibilityFlagsCleared ? <p className="style-checks-empty">Flags cleared from this view. Refresh checks to show current findings.</p> : accessibilityResult.issues.length ? (
             <ul className="style-checks-flags accessibility-issues">
               {accessibilityResult.issues.map((issue, index) => (
                 <li className={`style-flag accessibility-flag ${issue.kind}`} key={`${issue.kind}-${issue.chapterId ?? 'book'}-${issue.imageIndex ?? index}`}>

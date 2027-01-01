@@ -8,7 +8,7 @@ const CHAPTERS_STORE = 'chapters';
 const QUEUE_STORE = 'queue';
 const MEDIA_STORE = 'media';
 
-export type OfflineQueueOperationType = 'chapter_upsert' | 'chapter_delete' | 'snapshot_create' | 'comment_mutation' | 'story_note_mutation';
+export type OfflineQueueOperationType = 'chapter_upsert' | 'chapter_delete' | 'snapshot_create' | 'snapshot_delete' | 'comment_mutation' | 'comment_report' | 'story_note_mutation';
 
 export interface OfflineBookDraft {
   id: string;

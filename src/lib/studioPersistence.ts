@@ -8,6 +8,54 @@ export const STUDIO_SNAPSHOTS_KEY = `${STUDIO_STATE_KEY}:snapshots`;
 export const STUDIO_STORY_NOTES_KEY = `${STUDIO_STATE_KEY}:story-notes`;
 export const STUDIO_BETA_LINKS_KEY = `${STUDIO_STATE_KEY}:beta-links`;
 export const STUDIO_BETA_FEEDBACK_KEY = `${STUDIO_STATE_KEY}:beta-feedback`;
+export const STUDIO_COMMENT_REPORTS_KEY = `${STUDIO_STATE_KEY}:comment-reports`;
+const LOCAL_BOOKS_INDEX_KEY = 'somaflix-studio:local-books:v1';
+const LOCAL_ACTIVE_BOOK_KEY = 'somaflix-studio:local-active-book:v1';
+
+export interface LocalStudioBookSummary {
+  id: string;
+  title: string;
+  author: string;
+  updatedAt: string;
+}
+
+export interface CloudStudioBookSummary extends LocalStudioBookSummary {}
+
+function localBookStorageKey(bookId: string) {
+  return `${STUDIO_STATE_KEY}:book:${bookId}`;
+}
+
+export function getActiveLocalStudioBookId() {
+  try { return window.localStorage.getItem(LOCAL_ACTIVE_BOOK_KEY); } catch { return null; }
+}
+
+export function setActiveLocalStudioBookId(bookId: string) {
+  window.localStorage.setItem(LOCAL_ACTIVE_BOOK_KEY, bookId);
+}
+
+export function registerLocalStudioBook(bookId: string, title: string, author = '') {
+  const books = loadLocalStudioBooks();
+  const updatedAt = new Date().toISOString();
+  const next = books.some((book) => book.id === bookId)
+    ? books.map((book) => book.id === bookId ? { ...book, title, author, updatedAt } : book)
+    : [{ id: bookId, title, author, updatedAt }, ...books];
+  window.localStorage.setItem(LOCAL_BOOKS_INDEX_KEY, JSON.stringify(next));
+}
+
+export function loadLocalStudioBooks() {
+  let indexed: LocalStudioBookSummary[] = [];
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(LOCAL_BOOKS_INDEX_KEY) ?? '[]');
+    if (Array.isArray(parsed)) indexed = parsed.filter((row): row is LocalStudioBookSummary => Boolean(row) && typeof row === 'object' && typeof (row as LocalStudioBookSummary).id === 'string' && typeof (row as LocalStudioBookSummary).title === 'string');
+  } catch { /* The legacy local draft remains available if the index is unreadable. */ }
+  try {
+    const legacy = JSON.parse(window.localStorage.getItem(STUDIO_STATE_KEY) ?? 'null') as Partial<PersistedStudioState> | null;
+    if (legacy && typeof legacy.bookTitle === 'string' && !indexed.some((book) => book.id === 'local-default')) {
+      indexed.push({ id: 'local-default', title: legacy.bookTitle, author: '', updatedAt: legacy.savedAt ?? new Date().toISOString() });
+    }
+  } catch { /* Ignore corrupt optional local project index entries. */ }
+  return indexed.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
 
 export type SaveStatus = 'saving' | 'saved' | 'error';
 
@@ -248,25 +296,68 @@ async function insertStarterChapters(bookId: string, chapters: Chapter[]) {
   return data ?? [];
 }
 
-export async function loadCloudStudioState(ownerId: string, fallback: CloudStudioFallback): Promise<CloudStudioSnapshot> {
+export async function listCloudStudioBooks(ownerId: string): Promise<CloudStudioBookSummary[]> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  let rows: Record<string, unknown>[];
+  const withMetadata = await supabase.from('studio_books').select('id, title, author, updated_at').eq('owner_id', ownerId).order('updated_at', { ascending: false });
+  if (withMetadata.error) throw withMetadata.error;
+  rows = (withMetadata.data ?? []) as Record<string, unknown>[];
+  return rows.map((row) => ({ id: String(row.id), title: String(row.title ?? 'Untitled book'), author: String(row.author ?? ''), updatedAt: String(row.updated_at ?? '') }));
+}
+
+export async function createCloudStudioBook(ownerId: string, input: { title: string; author: string; chapters: Chapter[]; publishMetadata: PublishMetadata }): Promise<CloudStudioSnapshot> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  let book: Record<string, unknown>;
+  const created = await supabase.from('studio_books')
+    .insert({ owner_id: ownerId, title: input.title, author: input.author, language: input.publishMetadata.language, publish_metadata: normalizePublishMetadata(input.publishMetadata) })
+    .select('id, title, author, language, publish_metadata, updated_at')
+    .single();
+  if (created.error && isMissingPublishMetadataColumn(created.error)) {
+    const legacy = await supabase.from('studio_books')
+      .insert({ owner_id: ownerId, title: input.title, author: input.author, language: input.publishMetadata.language })
+      .select('id, title, author, language, updated_at')
+      .single();
+    if (legacy.error) throw legacy.error;
+    book = legacy.data as Record<string, unknown>;
+  } else {
+    if (created.error) throw created.error;
+    book = created.data as Record<string, unknown>;
+  }
+  const bookId = String(book.id);
+  try {
+    const rows = await insertStarterChapters(bookId, input.chapters);
+    const chapters = await Promise.all(rows.map(async (row) => {
+      const record = row as Record<string, unknown>;
+      const rawContent = (record.content && typeof record.content === 'object' ? record.content : { type: 'doc', content: [] }) as JSONContent;
+      return mapChapterRow(record, await refreshStudioImageUrls(rawContent));
+    }));
+    const sectionOrder: Record<BinderSection, number> = { 'front-matter': 0, body: 1, 'back-matter': 2 };
+    chapters.sort((a, b) => sectionOrder[a.section] - sectionOrder[b.section]);
+    return {
+      context: { ownerId, bookId },
+      bookTitle: String(book.title ?? input.title),
+      bookAuthor: String(book.author ?? input.author),
+      publishMetadata: normalizePublishMetadata(book.publish_metadata ?? input.publishMetadata, String(book.language ?? input.publishMetadata.language)),
+      chapters,
+      comments: [],
+    };
+  } catch (error) {
+    await supabase.from('studio_books').delete().eq('id', bookId).eq('owner_id', ownerId);
+    throw error;
+  }
+}
+
+export async function loadCloudStudioState(ownerId: string, fallback: CloudStudioFallback, requestedBookId?: string): Promise<CloudStudioSnapshot> {
   if (!supabase) throw new Error('Supabase is not configured.');
 
-  const withMetadata = await supabase
-    .from('studio_books')
-    .select('id, title, author, language, publish_metadata, updated_at')
-    .eq('owner_id', ownerId)
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const withMetadata = requestedBookId
+    ? await supabase.from('studio_books').select('id, title, author, language, publish_metadata, updated_at').eq('owner_id', ownerId).eq('id', requestedBookId).maybeSingle()
+    : await supabase.from('studio_books').select('id, title, author, language, publish_metadata, updated_at').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(1).maybeSingle();
   let existingBook = withMetadata.data as Record<string, unknown> | null;
   if (withMetadata.error && isMissingPublishMetadataColumn(withMetadata.error)) {
-    const legacy = await supabase
-      .from('studio_books')
-      .select('id, title, author, language, updated_at')
-      .eq('owner_id', ownerId)
-      .order('updated_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const legacy = requestedBookId
+      ? await supabase.from('studio_books').select('id, title, author, language, updated_at').eq('owner_id', ownerId).eq('id', requestedBookId).maybeSingle()
+      : await supabase.from('studio_books').select('id, title, author, language, updated_at').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(1).maybeSingle();
     if (legacy.error) throw legacy.error;
     existingBook = legacy.data as Record<string, unknown> | null;
   } else if (withMetadata.error) {
@@ -585,11 +676,12 @@ export async function loadCloudChapterSnapshots(context: CloudStudioContext, cha
   return Promise.all((data ?? []).map((row) => mapSnapshotRow(row as Record<string, unknown>)));
 }
 
-export async function createCloudChapterSnapshot(context: CloudStudioContext, chapter: Chapter, label: string) {
+export async function createCloudChapterSnapshot(context: CloudStudioContext, chapter: Chapter, label: string, snapshotId?: string) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const { data, error } = await supabase
     .from('studio_chapter_snapshots')
     .insert({
+      ...(snapshotId ? { id: snapshotId } : {}),
       book_id: context.bookId,
       chapter_id: chapter.id,
       owner_id: context.ownerId,
@@ -601,6 +693,16 @@ export async function createCloudChapterSnapshot(context: CloudStudioContext, ch
     .single();
   if (error) throw error;
   return mapSnapshotRow(data as Record<string, unknown>);
+}
+
+export async function deleteCloudChapterSnapshot(context: CloudStudioContext, snapshotId: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase
+    .from('studio_chapter_snapshots')
+    .delete()
+    .eq('id', snapshotId)
+    .eq('book_id', context.bookId);
+  if (error) throw error;
 }
 
 function readLocalSnapshots(): ChapterSnapshot[] {
@@ -637,6 +739,10 @@ export function createLocalChapterSnapshot(chapter: Chapter, label: string): Cha
   };
   writeLocalSnapshots([...readLocalSnapshots(), snapshot]);
   return snapshot;
+}
+
+export function deleteLocalChapterSnapshot(snapshotId: string) {
+  writeLocalSnapshots(readLocalSnapshots().filter((snapshot) => snapshot.id !== snapshotId));
 }
 
 function normalizeStoryNoteCategory(value: unknown): StoryNoteCategory {
@@ -730,8 +836,8 @@ function writeLocalStoryNotes(notes: StoryNote[]) {
   window.localStorage.setItem(STUDIO_STORY_NOTES_KEY, JSON.stringify(notes));
 }
 
-export function loadLocalStoryNotes() {
-  return readLocalStoryNotes().sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+export function loadLocalStoryNotes(bookId?: string) {
+  return readLocalStoryNotes().filter((note) => !bookId || note.bookId === bookId).sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 }
 
 export function createLocalStoryNote(ownerId: string, bookId: string, input: Pick<StoryNote, 'category' | 'title' | 'body'>) {
@@ -784,9 +890,61 @@ export async function updateCloudComment(context: CloudStudioContext, commentId:
   if (error) throw error;
 }
 
-export function loadStudioState(fallback: StudioStateFallback): PersistedStudioState {
+export async function deleteCloudComment(context: CloudStudioContext, commentId: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase
+    .from('studio_comments')
+    .delete()
+    .eq('id', commentId)
+    .eq('book_id', context.bookId);
+  if (error) throw error;
+}
+
+export interface CommentReportInput {
+  commentId: string;
+  authorName: string;
+  commentBody: string;
+  reason: string;
+  details: string;
+}
+
+export async function createCloudCommentReport(context: CloudStudioContext, input: CommentReportInput) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase.from('studio_comment_reports').insert({
+    book_id: context.bookId,
+    owner_id: context.ownerId,
+    comment_id: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.commentId) ? input.commentId : null,
+    comment_author: input.authorName,
+    comment_body: input.commentBody,
+    reason: input.reason,
+    details: input.details.trim(),
+  });
+  if (error) throw error;
+}
+
+export function createLocalCommentReport(bookId: string, input: CommentReportInput) {
+  let reports: Array<CommentReportInput & { id: string; bookId: string; createdAt: string }> = [];
   try {
-    const raw = window.localStorage.getItem(STUDIO_STATE_KEY);
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(STUDIO_COMMENT_REPORTS_KEY) ?? '[]');
+    if (Array.isArray(parsed)) reports = parsed as typeof reports;
+  } catch {
+    reports = [];
+  }
+  const report = {
+    ...input,
+    id: globalThis.crypto?.randomUUID?.() ?? `local-report-${Date.now()}`,
+    bookId,
+    createdAt: new Date().toISOString(),
+  };
+  window.localStorage.setItem(STUDIO_COMMENT_REPORTS_KEY, JSON.stringify([...reports, report]));
+}
+
+export function loadStudioState(fallback: StudioStateFallback, requestedBookId?: string): PersistedStudioState {
+  try {
+    const bookId = requestedBookId ?? getActiveLocalStudioBookId();
+    const bookKey = bookId ? localBookStorageKey(bookId) : null;
+    const raw = (bookKey ? window.localStorage.getItem(bookKey) : null)
+      ?? (bookId === 'local-default' || !bookId ? window.localStorage.getItem(STUDIO_STATE_KEY) : null);
     if (!raw) throw new Error('No local Studio state found');
 
     const parsed: unknown = JSON.parse(raw);
@@ -829,5 +987,6 @@ export function saveStudioState(state: Omit<PersistedStudioState, 'version' | 's
     version: 1,
     savedAt: new Date().toISOString(),
   };
-  window.localStorage.setItem(STUDIO_STATE_KEY, JSON.stringify(payload));
+  const activeBookId = getActiveLocalStudioBookId();
+  window.localStorage.setItem(activeBookId ? localBookStorageKey(activeBookId) : STUDIO_STATE_KEY, JSON.stringify(payload));
 }

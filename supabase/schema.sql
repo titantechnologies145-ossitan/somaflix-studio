@@ -67,6 +67,24 @@ create table if not exists public.studio_comments (
 
 create index if not exists studio_comments_chapter_created_idx on public.studio_comments (chapter_id, created_at);
 
+-- Reports keep the comment text so an administrator can review it even if the
+-- author later deletes the original comment. Admin review can use the service role.
+create table if not exists public.studio_comment_reports (
+  id uuid primary key default gen_random_uuid(),
+  book_id uuid not null references public.studio_books(id) on delete cascade,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  comment_id uuid,
+  comment_author text not null,
+  comment_body text not null,
+  reason text not null,
+  details text not null default '',
+  status text not null default 'open' check (status in ('open', 'reviewed', 'resolved')),
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists studio_comment_reports_book_created_idx
+  on public.studio_comment_reports (book_id, created_at desc);
+
 create table if not exists public.studio_chapter_snapshots (
   id uuid primary key default gen_random_uuid(),
   book_id uuid not null references public.studio_books(id) on delete cascade,
@@ -243,6 +261,7 @@ for each row execute function public.studio_set_updated_at();
 alter table public.studio_books enable row level security;
 alter table public.studio_chapters enable row level security;
 alter table public.studio_comments enable row level security;
+alter table public.studio_comment_reports enable row level security;
 alter table public.studio_chapter_snapshots enable row level security;
 alter table public.studio_story_notes enable row level security;
 alter table public.studio_beta_links enable row level security;
@@ -340,6 +359,20 @@ using (exists (
   select 1 from public.studio_books
   where public.studio_books.id = studio_comments.book_id and public.studio_books.owner_id = auth.uid()
 ));
+
+drop policy if exists "Studio owners can create comment reports" on public.studio_comment_reports;
+create policy "Studio owners can create comment reports"
+on public.studio_comment_reports for insert to authenticated
+with check (owner_id = auth.uid() and exists (
+  select 1 from public.studio_books
+  where public.studio_books.id = studio_comment_reports.book_id
+    and public.studio_books.owner_id = auth.uid()
+));
+
+drop policy if exists "Studio owners can read comment reports" on public.studio_comment_reports;
+create policy "Studio owners can read comment reports"
+on public.studio_comment_reports for select to authenticated
+using (owner_id = auth.uid());
 
 drop policy if exists "Studio owners can read chapter snapshots" on public.studio_chapter_snapshots;
 create policy "Studio owners can read chapter snapshots"

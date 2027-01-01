@@ -1,7 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { BetaFeedback, BetaLink, Chapter, ChapterSnapshot, PublishMetadata, ReviewComment, ReviewPanel, StoryNote, StoryNoteCategory } from '../types/studio';
 import type { BetaLinkInput } from '../lib/studioPersistence';
-import { DevicePreview } from './DevicePreview';
 import { StyleChecksPanel } from './StyleChecksPanel';
 import { PublishMetadataPanel } from './PublishMetadataPanel';
 
@@ -17,9 +16,12 @@ interface ReviewSidebarProps {
   onCollapse: () => void;
   onAddComment: (chapterId: string, body: string) => Promise<void>;
   onResolveComment: (commentId: string, resolved: boolean) => Promise<void>;
+  onDeleteComment: (commentId: string) => Promise<void>;
+  onReportComment: (comment: ReviewComment, reason: string, details: string) => Promise<'admin' | 'queued' | 'local'>;
   snapshots: ChapterSnapshot[];
   onSaveSnapshot: (label: string) => Promise<void>;
   onRestoreSnapshot: (snapshot: ChapterSnapshot) => Promise<void>;
+  onDeleteSnapshot: (snapshot: ChapterSnapshot) => Promise<void>;
   notes: StoryNote[];
   onCreateNote: (input: Pick<StoryNote, 'category' | 'title' | 'body'>) => Promise<void>;
   onUpdateNote: (note: StoryNote) => Promise<void>;
@@ -49,17 +51,25 @@ const NOTE_CATEGORY_LABELS: Record<StoryNoteCategory, string> = {
   research: 'Research',
 };
 
-export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, language, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, snapshots, onSaveSnapshot, onRestoreSnapshot, notes, onCreateNote, onUpdateNote, onDeleteNote, onSelectChapter, publishMetadata, onPublishMetadataChange, betaLinks, betaFeedback, onCreateBetaLink, onDeactivateBetaLink, onDeleteBetaLink }: ReviewSidebarProps) {
+export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, language, panel, comments, onPanelChange, onCollapse, onAddComment, onResolveComment, onDeleteComment, onReportComment, snapshots, onSaveSnapshot, onRestoreSnapshot, onDeleteSnapshot, notes, onCreateNote, onUpdateNote, onDeleteNote, onSelectChapter, publishMetadata, onPublishMetadataChange, betaLinks, betaFeedback, onCreateBetaLink, onDeactivateBetaLink, onDeleteBetaLink }: ReviewSidebarProps) {
   const [commentScope, setCommentScope] = useState<'chapter' | 'all'>('chapter');
   const [isAddingComment, setIsAddingComment] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentBusy, setCommentBusy] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [busyCommentId, setBusyCommentId] = useState<string | null>(null);
+  const [commentMenuId, setCommentMenuId] = useState<string | null>(null);
+  const [reportingCommentId, setReportingCommentId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('Spam or unrelated content');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportStatus, setReportStatus] = useState<{ commentId: string; message: string } | null>(null);
   const [snapshotLabel, setSnapshotLabel] = useState('');
   const [snapshotBusy, setSnapshotBusy] = useState(false);
   const [restoringSnapshotId, setRestoringSnapshotId] = useState<string | null>(null);
+  const [deletingSnapshotId, setDeletingSnapshotId] = useState<string | null>(null);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  const [readerLinkMessage, setReaderLinkMessage] = useState('');
   const [noteCategory, setNoteCategory] = useState<StoryNoteCategory | 'all'>('all');
   const [noteSearch, setNoteSearch] = useState('');
   const [isEditingNote, setIsEditingNote] = useState(false);
@@ -79,6 +89,26 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
       return matchesCategory && matchesSearch;
     });
   }, [noteCategory, noteSearch, notes]);
+  const readerLink = publishMetadata.readerSlug.trim()
+    ? `https://somaflix.co.ke/books/${encodeURIComponent(publishMetadata.readerSlug.trim())}`
+    : '';
+
+  useEffect(() => {
+    if (!commentMenuId) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && !target.closest(`[data-comment-menu="${commentMenuId}"]`)) setCommentMenuId(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCommentMenuId(null);
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [commentMenuId]);
 
   const submitComment = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -109,6 +139,44 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
     }
   };
 
+  const deleteComment = async (comment: ReviewComment) => {
+    if (!window.confirm('Delete this comment permanently?')) return;
+    setBusyCommentId(comment.id);
+    setCommentError(null);
+    setCommentMenuId(null);
+    try {
+      await onDeleteComment(comment.id);
+      if (reportingCommentId === comment.id) setReportingCommentId(null);
+    } catch (error) {
+      setCommentError(error instanceof Error ? error.message : 'Could not delete this comment.');
+    } finally {
+      setBusyCommentId(null);
+    }
+  };
+
+  const submitCommentReport = async (event: FormEvent<HTMLFormElement>, comment: ReviewComment) => {
+    event.preventDefault();
+    setReportBusy(true);
+    setCommentError(null);
+    try {
+      const destination = await onReportComment(comment, reportReason, reportDetails);
+      setReportStatus({
+        commentId: comment.id,
+        message: destination === 'admin'
+          ? 'Report recorded for admin review.'
+          : destination === 'queued'
+            ? 'Report saved offline and will sync when you are online.'
+            : 'Report saved in this browser. It has not been sent to an admin.',
+      });
+      setReportingCommentId(null);
+      setReportDetails('');
+    } catch (error) {
+      setCommentError(error instanceof Error ? error.message : 'Could not report this comment.');
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
   const saveSnapshot = async () => {
     setSnapshotBusy(true);
     setSnapshotError(null);
@@ -131,6 +199,45 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
       setSnapshotError(error instanceof Error ? error.message : 'Could not restore this snapshot.');
     } finally {
       setRestoringSnapshotId(null);
+    }
+  };
+
+  const deleteSnapshot = async (snapshot: ChapterSnapshot) => {
+    if (!window.confirm(`Delete the snapshot “${snapshot.label}”? This cannot be undone.`)) return;
+    setDeletingSnapshotId(snapshot.id);
+    setSnapshotError(null);
+    try {
+      await onDeleteSnapshot(snapshot);
+    } catch (error) {
+      setSnapshotError(error instanceof Error ? error.message : 'Could not delete this snapshot.');
+    } finally {
+      setDeletingSnapshotId(null);
+    }
+  };
+
+  const copyReaderLink = async () => {
+    if (!readerLink) {
+      setReaderLinkMessage('Add a reader slug in Publish first.');
+      onPanelChange('publish');
+      return;
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(readerLink);
+      } else {
+        const input = document.createElement('textarea');
+        input.value = readerLink;
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.append(input);
+        input.select();
+        const copied = document.execCommand('copy');
+        input.remove();
+        if (!copied) throw new Error('Clipboard access is unavailable.');
+      }
+      setReaderLinkMessage('Reader link copied.');
+    } catch {
+      setReaderLinkMessage('Could not copy the link. Check clipboard permissions.');
     }
   };
 
@@ -188,10 +295,10 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
   };
 
   return (
-    <aside className="studio-review-sidebar" aria-label="Review and preview">
+    <aside className="studio-review-sidebar" aria-label="Inspector">
       <div className="review-sidebar-heading">
-        <div><span className="studio-overline">Workspace</span><h2>Review &amp; preview</h2></div>
-        <button className="studio-icon-button" onClick={onCollapse} type="button" aria-label="Collapse sidebar">→</button>
+        <h2 className="studio-overline">Inspector</h2>
+        <button className="studio-icon-button review-collapse-button" onClick={onCollapse} type="button" aria-label="Collapse inspector" aria-expanded="true" title="Collapse Inspector"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M8.2 4.8 13.4 10l-5.2 5.2M13 10H5" /></svg></button>
       </div>
       <div className="review-tabs" role="tablist">
         <button className={panel === 'comments' ? 'active' : ''} onClick={() => onPanelChange('comments')} type="button">Comments <span>{visibleComments.filter((comment) => !comment.resolved).length}</span></button>
@@ -199,21 +306,30 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
         <button className={panel === 'snapshots' ? 'active' : ''} onClick={() => onPanelChange('snapshots')} type="button">Snapshots <span>{snapshots.length}</span></button>
         <button className={panel === 'checks' ? 'active' : ''} onClick={() => onPanelChange('checks')} type="button">Checks</button>
         <button className={panel === 'publish' ? 'active' : ''} onClick={() => onPanelChange('publish')} type="button">Publish</button>
-        <button className={panel === 'preview' ? 'active' : ''} onClick={() => onPanelChange('preview')} type="button">Device preview</button>
+      </div>
+      <div className="review-reader-link-row">
+        <button className="review-reader-link-button" onClick={() => void copyReaderLink()} type="button" aria-label={readerLink ? 'Copy Somaflix reader link' : 'Add a reader link in Publish'} title={readerLink ? 'Copy Somaflix reader link' : 'Add a reader link in Publish'}>
+          <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M8.3 11.7 11.7 8.3M6.4 13.6l-1.1 1.1a3 3 0 0 1-4.2-4.2l3.1-3.1a3 3 0 0 1 4.2 0m5.2 5.2a3 3 0 0 0 4.2 0l3.1-3.1a3 3 0 0 0-4.2-4.2l-1.1 1.1" transform="translate(1 1) scale(.9)" /></svg>
+          <span>{readerLink ? 'Copy reader link' : 'Reader link'}</span>
+          <span className="reader-link-arrow" aria-hidden="true">↗</span>
+        </button>
+        {readerLinkMessage && <span className="reader-link-message" role="status">{readerLinkMessage}</span>}
       </div>
       {panel === 'comments' ? (
         <div className="comment-list">
-          <div className="review-filter-row"><span>Open comments</span><button type="button">Filter⌄</button></div>
+          <div className="review-filter-row"><span>Comments</span></div>
           <div className="comment-scope-toggle" role="group" aria-label="Comment scope">
             <button className={commentScope === 'chapter' ? 'active' : ''} onClick={() => setCommentScope('chapter')} type="button">This chapter</button>
             <button className={commentScope === 'all' ? 'active' : ''} onClick={() => setCommentScope('all')} type="button">All chapters</button>
           </div>
           {visibleComments.length ? visibleComments.map((comment) => (
             <article className={`review-comment ${comment.resolved ? 'resolved' : ''}`} key={comment.id}>
-              <div className="comment-author"><span className="comment-avatar">{comment.initials}</span><div><strong>{comment.author}</strong><small>{comment.timestamp}</small></div><button type="button">•••</button></div>
+              <div className="comment-author"><span className="comment-avatar">{comment.initials}</span><div><strong>{comment.author}</strong><small>{comment.timestamp}</small></div><div className="comment-menu-wrap" data-comment-menu={comment.id}><button className="comment-more-button" aria-label={`More actions for comment by ${comment.author}`} aria-expanded={commentMenuId === comment.id} onClick={() => setCommentMenuId((current) => current === comment.id ? null : comment.id)} title="Comment actions" type="button"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="4" r="1.5" /><circle cx="10" cy="10" r="1.5" /><circle cx="10" cy="16" r="1.5" /></svg></button>{commentMenuId === comment.id && <div className="comment-actions-menu" role="menu"><button onClick={() => { setReportingCommentId(comment.id); setReportReason('Spam or unrelated content'); setReportDetails(''); setReportStatus(null); setCommentMenuId(null); }} role="menuitem" type="button">Report comment</button><button className="danger" disabled={busyCommentId === comment.id} onClick={() => void deleteComment(comment)} role="menuitem" type="button">Delete comment</button></div>}</div></div>
               <span className="comment-location">{comment.location}</span>
               <p>{comment.body}</p>
-              <div className="comment-actions">{comment.resolved ? <span className="resolved-label">✓ Resolved</span> : <button type="button">Reply</button>}<button disabled={busyCommentId === comment.id} onClick={() => toggleResolved(comment.id, !comment.resolved)} type="button">{busyCommentId === comment.id ? 'Saving...' : comment.resolved ? 'Reopen' : 'Resolve'}</button></div>
+              <div className="comment-actions">{comment.resolved ? <span className="resolved-label">✓ Resolved</span> : <span /> }<button disabled={busyCommentId === comment.id} onClick={() => toggleResolved(comment.id, !comment.resolved)} type="button">{busyCommentId === comment.id ? 'Saving...' : comment.resolved ? 'Reopen' : 'Resolve'}</button></div>
+              {reportingCommentId === comment.id && <form className="comment-report-form" onSubmit={(event) => void submitCommentReport(event, comment)}><label>Reason<select onChange={(event) => setReportReason(event.currentTarget.value)} value={reportReason}><option>Spam or unrelated content</option><option>Harassment or abuse</option><option>Privacy or safety concern</option><option>Other</option></select></label><label>Details (optional)<textarea onChange={(event) => setReportDetails(event.currentTarget.value)} placeholder="Add context for the admin review" value={reportDetails} /></label><div><button disabled={reportBusy} onClick={() => setReportingCommentId(null)} type="button">Cancel</button><button disabled={reportBusy} type="submit">{reportBusy ? 'Sending…' : 'Send report'}</button></div></form>}
+              {reportStatus?.commentId === comment.id && <p className="comment-report-status" role="status">{reportStatus.message}</p>}
             </article>
           )) : <p className="empty-comments">No comments in this chapter yet.</p>}
           {commentError && <p className="comment-error" role="alert">{commentError}</p>}
@@ -267,7 +383,7 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
           {snapshots.length ? snapshots.map((snapshot) => (
             <article className="snapshot-row" key={snapshot.id}>
               <div><strong>{snapshot.label}</strong><small>{new Date(snapshot.createdAt).toLocaleString()} · {snapshot.wordCount.toLocaleString()} words</small></div>
-              <button disabled={restoringSnapshotId === snapshot.id} onClick={() => void restoreSnapshot(snapshot)} type="button">{restoringSnapshotId === snapshot.id ? 'Restoring...' : 'Restore'}</button>
+              <div className="snapshot-row-actions"><button disabled={restoringSnapshotId === snapshot.id || deletingSnapshotId === snapshot.id} onClick={() => void restoreSnapshot(snapshot)} type="button">{restoringSnapshotId === snapshot.id ? 'Restoring…' : 'Restore'}</button><button className="snapshot-delete-button" disabled={restoringSnapshotId === snapshot.id || deletingSnapshotId === snapshot.id} onClick={() => void deleteSnapshot(snapshot)} type="button" aria-label={`Delete snapshot ${snapshot.label}`} title="Delete snapshot">{deletingSnapshotId === snapshot.id ? 'Deleting…' : 'Delete'}</button></div>
             </article>
           )) : <p className="empty-comments">No snapshots for this chapter yet.</p>}
         </section>
@@ -276,7 +392,7 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
       ) : panel === 'publish' ? (
         <PublishMetadataPanel bookTitle={bookTitle} author={bookAuthor} metadata={publishMetadata} onChange={onPublishMetadataChange} chapters={chapters} betaLinks={betaLinks} betaFeedback={betaFeedback} onCreateBetaLink={onCreateBetaLink} onDeactivateBetaLink={onDeactivateBetaLink} onDeleteBetaLink={onDeleteBetaLink} />
       ) : (
-        <DevicePreview chapter={chapter} compact />
+        null
       )}
     </aside>
   );
