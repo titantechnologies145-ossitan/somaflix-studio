@@ -2010,3 +2010,143 @@ button { color: inherit; cursor: pointer; }
 .studio-app-editor .editor-toolbar .toolbar-more-toggle {
   font-size: 12px;
 }
+
+/* Enlarge the manuscript ribbon controls for comfortable scanning and clicking. */
+.studio-app-editor .studio-canvas-editor .editor-toolbar {
+  height: 58px;
+  min-height: 58px;
+  padding: 6px 8px;
+}
+.studio-app-editor .editor-toolbar-primary {
+  min-height: 44px;
+  gap: 3px;
+}
+.studio-app-editor .editor-toolbar-primary > .toolbar-group {
+  gap: 2px;
+  padding-inline: 5px;
+}
+.studio-app-editor .editor-toolbar .toolbar-group select {
+  height: 32px;
+  min-height: 32px;
+  padding-inline: 8px;
+  font-size: 14px;
+}
+.studio-app-editor .editor-toolbar .toolbar-block-group select:first-child { width: 92px; }
+.studio-app-editor .editor-toolbar .toolbar-block-group .font-format-trigger {
+  width: 154px;
+  height: 32px;
+  min-height: 32px;
+  padding-inline: 9px;
+  font-size: 14px;
+}
+.studio-app-editor .editor-toolbar .toolbar-block-group select:nth-child(3) { width: 54px; }
+.studio-app-editor .editor-toolbar .toolbar-group button {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  font-size: 15px;
+}
+.studio-app-editor .editor-toolbar .ribbon-icon { width: 17px; height: 17px; }
+.studio-app-editor .editor-toolbar .highlight-format-icon .ribbon-icon { width: 17px; height: 18px; }
+.studio-app-editor .editor-toolbar .color-format-trigger,
+.studio-app-editor .editor-toolbar .toolbar-insert-group .image-insert-button,
+.studio-app-editor .editor-toolbar .toolbar-insert-group .image-gallery-button {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+}
+.studio-app-editor .editor-toolbar .toolbar-insert-group .ribbon-icon { width: 17px; height: 17px; }
+.studio-app-editor .editor-toolbar .toolbar-more-toggle {
+  min-width: 104px;
+  height: 32px;
+  min-height: 32px;
+  padding-inline: 10px;
+  font-size: 13px;
+}
+
+/* Keep labeled ribbon actions wide enough after enlarging icon buttons. */
+.studio-app-editor .editor-toolbar .toolbar-group button:not(.font-format-trigger):not(.image-insert-button):not(.image-gallery-button):not(.toolbar-more-toggle) {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  font-size: 15px;
+}
+.studio-app-editor .editor-toolbar .toolbar-group .image-insert-button,
+.studio-app-editor .editor-toolbar .toolbar-group .image-gallery-button {
+  width: auto;
+  min-width: 70px;
+  height: 30px;
+  min-height: 30px;
+  padding-inline: 9px;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.studio-app-editor .editor-toolbar .toolbar-group .toolbar-more-toggle {
+  width: auto;
+  min-width: 116px;
+  height: 32px;
+  min-height: 32px;
+  padding-inline: 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.studio-app-editor .editor-toolbar .toolbar-more-group {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  background: #19181e;
+  box-shadow: -6px 0 8px #19181e;
+}
+
+/* Keep the expanded ribbon's action names fully visible and easy to scan. */
+#editor-secondary-ribbon .toolbar-group button[aria-label="Clear formatting"] {
+  width: 112px;
+  min-width: 112px;
+  padding-inline: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#editor-secondary-ribbon .toolbar-group button[aria-label="Undo"],
+#editor-secondary-ribbon .toolbar-group button[aria-label="Redo"] {
+  width: 62px;
+  min-width: 62px;
+  padding-inline: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#editor-secondary-ribbon .toolbar-group button[aria-label="Outlined text"] {
+  width: 96px;
+  min-width: 96px;
+  padding-inline: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#editor-secondary-ribbon .toolbar-group button[aria-label^="Borders:"] {
+  width: 76px;
+  min-width: 76px;
+  padding-inline: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+/* Let the open formatting ribbon take space instead of covering the manuscript. */
+.studio-app-editor .studio-canvas-editor .editor-toolbar {
+  height: auto;
+  min-height: 58px;
+  align-content: start;
+  background: #19181e;
+}
+.studio-app-editor .editor-toolbar-secondary {
+  background: #19181e;
+  border-top-color: #3a3043;
+}
+#editor-secondary-ribbon .toolbar-group button:disabled {
+  color: #b0a4ba;
+  opacity: 0.62;
+}

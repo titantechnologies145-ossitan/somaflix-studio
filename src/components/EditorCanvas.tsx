@@ -415,12 +415,12 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
               <select aria-label="Text case" defaultValue="" disabled={!editable} onChange={(event) => { applyTextCase(editor, event.currentTarget.value); event.currentTarget.value = ''; }}>
                 <option value="">Text case · Aa</option><option value="sentence">Sentence case</option><option value="lower">lowercase</option><option value="upper">UPPERCASE</option><option value="title">Title Case</option>
               </select>
-              <ToolbarButton title="Clear formatting" label="Clear" disabled={!editable} onClick={() => editor.chain().focus().unsetAllMarks().setParagraph().updateAttributes('paragraph', { textAlign: null, lineHeight: null, paragraphSpacing: null, shading: null, borderStyle: 'none', indentLevel: 0, textDirection: 'auto' }).run()} />
-              <ToolbarButton title="Undo" label="↶" disabled={!editable || !editor.can().chain().focus().undo().run()} onClick={() => editor.chain().focus().undo().run()} />
-              <ToolbarButton title="Redo" label="↷" disabled={!editable || !editor.can().chain().focus().redo().run()} onClick={() => editor.chain().focus().redo().run()} />
+              <ToolbarButton title="Clear formatting" label="Clear formatting" disabled={!editable} onClick={() => editor.chain().focus().unsetAllMarks().setParagraph().updateAttributes('paragraph', { textAlign: null, lineHeight: null, paragraphSpacing: null, shading: null, borderStyle: 'none', indentLevel: 0, textDirection: 'auto' }).run()} />
+              <ToolbarButton title="Undo" label="Undo" disabled={!editable || !editor.can().chain().focus().undo().run()} onClick={() => editor.chain().focus().undo().run()} />
+              <ToolbarButton title="Redo" label="Redo" disabled={!editable || !editor.can().chain().focus().redo().run()} onClick={() => editor.chain().focus().redo().run()} />
             </div>
             <div className="toolbar-group" role="group" aria-label="Decorative text">
-              <ToolbarButton title="Outlined text" label="A◌" disabled={!editable} active={editor.isActive('outlinedText')} onClick={() => editor.chain().focus().toggleMark('outlinedText').run()} />
+              <ToolbarButton title="Outlined text" label="Outlined text" disabled={!editable} active={editor.isActive('outlinedText')} onClick={() => editor.chain().focus().toggleMark('outlinedText').run()} />
             </div>
             <div className="toolbar-group" role="group" aria-label="Paragraph layout">
               <select aria-label="Text direction" value={editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').textDirection ?? 'auto'} disabled={!editable} onChange={(event) => editor.chain().focus().updateAttributes(editor.isActive('heading') ? 'heading' : 'paragraph', { textDirection: event.currentTarget.value }).run()}>
@@ -437,7 +437,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
               <select aria-label="Block shading" value={editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').shading ?? ''} disabled={!editable} onChange={(event) => editor.chain().focus().updateAttributes(editor.isActive('heading') ? 'heading' : 'paragraph', { shading: event.currentTarget.value || null }).run()}>
                 <option value="">Block shading</option><option value="#f2e9ff">Lavender</option><option value="#f8e7ef">Rose</option><option value="#f4e8cf">Warm</option><option value="#e3eff5">Sky</option><option value="#e3f2e9">Mint</option>
               </select>
-              <ToolbarButton title={`Borders: ${editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').borderStyle ?? 'none'}`} label="▱" disabled={!editable} active={(editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').borderStyle ?? 'none') !== 'none'} onClick={() => {
+              <ToolbarButton title={`Borders: ${editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').borderStyle ?? 'none'}`} label="Borders" disabled={!editable} active={(editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').borderStyle ?? 'none') !== 'none'} onClick={() => {
                 const type = editor.isActive('heading') ? 'heading' : 'paragraph';
                 const current = editor.getAttributes(type).borderStyle ?? 'none';
                 const next = current === 'none' ? 'bottom' : current === 'bottom' ? 'box' : 'none';
