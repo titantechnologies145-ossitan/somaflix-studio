@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { SHAPE_GROUPS, shapeSvgMarkup } from '../editor/shapes';
 import type { ShapeDefinition } from '../editor/shapes';
 
-export function ShapePickerPopover({ onSelect, style }: { onSelect: (shape: ShapeDefinition) => void; style?: CSSProperties }) {
+export function ShapePickerPopover({ onSelect, onPointerEnter, isClosing = false, style }: { onSelect: (shape: ShapeDefinition) => void; onPointerEnter?: () => void; isClosing?: boolean; style?: CSSProperties }) {
   const [query, setQuery] = useState('');
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const groups = useMemo(() => SHAPE_GROUPS.map((group) => ({
@@ -13,7 +13,7 @@ export function ShapePickerPopover({ onSelect, style }: { onSelect: (shape: Shap
   })).filter((group) => group.shapes.length), [normalizedQuery]);
 
   return (
-    <section className="format-popover shape-picker-popover" role="dialog" aria-label="Insert shapes" style={style}>
+    <section className={"format-popover shape-picker-popover" + (isClosing ? " is-closing" : "")} role="dialog" aria-label="Insert shapes" style={style} onPointerEnter={onPointerEnter}>
       <div className="shape-picker-header">
         <strong>Insert Shapes</strong>
         <small>{groups.reduce((total, group) => total + group.shapes.length, 0)} shapes</small>
@@ -29,7 +29,7 @@ export function ShapePickerPopover({ onSelect, style }: { onSelect: (shape: Shap
             <div className="shape-picker-grid">
               {group.shapes.map((shape) => (
                 <button key={shape.id} type="button" aria-label={`Insert ${shape.label}`} title={shape.label} onClick={() => onSelect(shape)}>
-                  <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: shapeSvgMarkup(shape.id, { fill: '#ffffff', fillMode: 'none', outline: '#4f7dff', outlineWidth: 4 }, 36, 26) }} />
+                  <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: shapeSvgMarkup(shape.id, { fill: '#ffffff', fillMode: 'none', outline: '#4f7dff', outlineWidth: 4 }, 36, 25, 'xMidYMid meet') }} />
                 </button>
               ))}
             </div>

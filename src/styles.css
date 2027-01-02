@@ -2395,6 +2395,8 @@ button { color: inherit; cursor: pointer; }
 }
 .studio-app-editor .shape-picker-popover {
   z-index: 80;
+  transform-origin: top left;
+  animation: shape-picker-float-in 180ms cubic-bezier(.18,.72,.25,1) both;
   width: min(520px, calc(100vw - 16px));
   min-width: 0;
   max-height: min(680px, calc(100vh - 32px));
@@ -2420,11 +2422,11 @@ button { color: inherit; cursor: pointer; }
 .studio-app-editor .shape-picker-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 1px 5px; color: #c6b8d0; font-size: 11px; font-weight: 600; }
 .studio-app-editor .shape-picker-group h3::after { height: 1px; flex: 1; background: #44364c; content: ''; }
 .studio-app-editor .shape-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 3px; }
-.studio-app-editor .shape-picker-grid button { min-width: 0; height: 36px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #e7e2eb; cursor: pointer; }
+.studio-app-editor .shape-picker-grid button { min-width: 0; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 0; outline: none; background: transparent; color: #e7e2eb; cursor: pointer; }
 .studio-app-editor .shape-picker-grid button:hover,
-.studio-app-editor .shape-picker-grid button:focus-visible { border-color: #7f58a0; outline: none; background: #382642; box-shadow: 0 0 0 2px #a962d726; }
+.studio-app-editor .shape-picker-grid button:focus-visible { border: 0; outline: none; background: transparent; box-shadow: none; }
 .studio-app-editor .shape-picker-grid button > span { width: 36px; height: 26px; display: grid; place-items: center; }
-.studio-app-editor .shape-picker-grid svg { width: 36px; height: 26px; overflow: visible; }
+.studio-app-editor .shape-picker-grid svg { width: 36px; height: 25px; overflow: visible; }
 .studio-app-editor .shape-picker-empty { margin: 14px 2px; color: #b9a9c4; font-size: 12px; }
 .studio-app-editor .shape-figure-node { position: relative; z-index: 0; display: block; margin: 22px auto 30px; user-select: none; }
 .studio-app-editor .shape-figure-node[data-layout='wrap-left'] { float: left; margin: 8px 20px 14px 0; }
@@ -2471,8 +2473,26 @@ button { color: inherit; cursor: pointer; }
 .studio-app-editor .shape-outline-width { margin-top: 10px; }
 .studio-app-editor .shape-outline-width select { min-width: 68px; }
 .studio-app-editor .shape-figure-node .shape-resize-handle:focus-visible,
-.studio-app-editor .shape-figure-tools button:focus-visible,
-.studio-app-editor .shape-picker-grid button:focus-visible { outline: 2px solid #ca90f0; outline-offset: 2px; }
+.studio-app-editor .shape-figure-tools button:focus-visible { outline: 2px solid #ca90f0; outline-offset: 2px; }
+.studio-app-editor .shape-picker-grid button:focus-visible { outline: none; }
+.studio-app-editor .shape-picker-popover.is-closing { pointer-events: none; animation: shape-picker-float-out 140ms ease-in forwards; }
+.studio-app-editor .shape-picker-grid button > span { transition: transform 180ms cubic-bezier(.18,.72,.25,1), filter 180ms ease; }
+.studio-app-editor .shape-picker-grid button:hover > span,
+.studio-app-editor .shape-picker-grid button:focus-visible > span { transform: translateY(-3px) scale(1.08); filter: drop-shadow(0 3px 4px #a962d780); }
+@keyframes shape-picker-float-in {
+  from { opacity: 0; transform: translateY(8px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes shape-picker-float-out {
+  to { opacity: 0; transform: translateY(6px) scale(.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-app-editor .shape-picker-popover,
+  .studio-app-editor .shape-picker-grid button > span { animation: none; transition: none; }
+  .studio-app-editor .shape-picker-popover.is-closing { animation: none; opacity: 0; }
+  .studio-app-editor .shape-picker-grid button:hover > span,
+  .studio-app-editor .shape-picker-grid button:focus-visible > span { transform: none; }
+}
 .studio-app-editor .shape-figure-node.is-dragging,
 .studio-app-editor .image-figure-node.is-dragging { opacity: 0.22; cursor: grabbing; user-select: none; }
 .studio-app-editor .shape-figure-node,

@@ -127,6 +127,7 @@ function applyTextCase(editor: Editor, mode: string) {
 export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientationChange, onDocumentChange, onStatusChange, focusOnMount = false, onEditorFocused, ownerId, mediaAssets, mediaLoading, mediaError, onRefreshMediaAssets, onDeleteMediaAsset }: EditorCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const shapeTriggerRef = useRef<HTMLButtonElement>(null);
+  const shapeHoverCloseRef = useRef<number | null>(null);
   const fontTriggerRef = useRef<HTMLButtonElement>(null);
   const textColorTriggerRef = useRef<HTMLButtonElement>(null);
   const highlightTriggerRef = useRef<HTMLButtonElement>(null);
@@ -135,6 +136,7 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
   const [imageError, setImageError] = useState<string | null>(null);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
   const [showShapeGallery, setShowShapeGallery] = useState(false);
+  const [shapeGalleryClosing, setShapeGalleryClosing] = useState(false);
   const [moreFormattingOpen, setMoreFormattingOpen] = useState(false);
   const [orientationMenuOpen, setOrientationMenuOpen] = useState(false);
   const [openPopovers, setOpenPopovers] = useState<Record<FormattingPopoverKey, boolean>>({ font: false, textColor: false, highlight: false });
@@ -160,6 +162,40 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
   const [formattingPreferences, setFormattingPreferences] = useState<FormattingPreferences>(() => readFormattingPreferences(ownerId));
   const loadedFormattingOwner = useRef(ownerId ?? 'session');
   const editable = chapter.status !== 'locked';
+  const clearShapeHoverClose = () => {
+    if (shapeHoverCloseRef.current !== null) {
+      window.clearTimeout(shapeHoverCloseRef.current);
+      shapeHoverCloseRef.current = null;
+    }
+  };
+  const closeShapeGallery = () => {
+    clearShapeHoverClose();
+    setShapeGalleryClosing(false);
+    setShowShapeGallery(false);
+  };
+  const openShapeGalleryFromPointer = (pointerType: string) => {
+    if (pointerType !== 'mouse' || !editable) return;
+    clearShapeHoverClose();
+    closeAllPopovers();
+    setShapeGalleryClosing(false);
+    setShowShapeGallery(true);
+  };
+  const scheduleShapeGalleryClose = () => {
+    clearShapeHoverClose();
+    setShapeGalleryClosing(true);
+    shapeHoverCloseRef.current = window.setTimeout(() => {
+      shapeHoverCloseRef.current = null;
+      setShapeGalleryClosing(false);
+      setShowShapeGallery(false);
+    }, 150);
+  };
+  const keepShapeGalleryOpen = () => {
+    clearShapeHoverClose();
+    setShapeGalleryClosing(false);
+  };
+  useEffect(() => () => {
+    if (shapeHoverCloseRef.current !== null) window.clearTimeout(shapeHoverCloseRef.current);
+  }, []);
 
   useEffect(() => {
     const currentOwner = ownerId ?? 'session';
@@ -176,7 +212,7 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
       closeAllPopovers();
       setMoreFormattingOpen(false);
       setShowMediaGallery(false);
-      setShowShapeGallery(false);
+      closeShapeGallery();
       setOrientationMenuOpen(false);
     }
   }, [editable]);
@@ -185,7 +221,7 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
     closeAllPopovers();
     setMoreFormattingOpen(false);
     setShowMediaGallery(false);
-    setShowShapeGallery(false);
+    closeShapeGallery();
     setOrientationMenuOpen(false);
   }, [chapter.id]);
 
@@ -231,12 +267,12 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
       if (!(target instanceof Element)) return;
       if (target.closest('.toolbar-popover-anchor, .format-popover, .shape-popover-anchor, .shape-picker-popover')) return;
       closeAllPopovers();
-      setShowShapeGallery(false);
+      closeShapeGallery();
     };
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { closeAllPopovers(); setShowShapeGallery(false); }
+      if (event.key === 'Escape') { closeAllPopovers(); closeShapeGallery(); }
     };
-    const handleResize = () => { closeAllPopovers(); setShowShapeGallery(false); };
+    const handleResize = () => { closeAllPopovers(); closeShapeGallery(); };
     document.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleEscape);
     window.addEventListener('resize', handleResize);
@@ -353,7 +389,7 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
         closest === null || Math.abs(position - insertionPosition) < Math.abs(closest - insertionPosition) ? position : closest, null);
       if (nearestPosition !== null) editor.commands.setNodeSelection(nearestPosition);
     }
-    setShowShapeGallery(false);
+    closeShapeGallery();
   };
 
   const blockType = editor.isActive('heading', { level: 1 })
@@ -457,9 +493,9 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
           <div className="toolbar-group toolbar-insert-group">
             <button className="image-insert-button" aria-label="Insert image" title="Insert image" disabled={!editable} type="button" onClick={() => fileInputRef.current?.click()}><RibbonIcon name="image" /> Image</button>
             <button className="image-gallery-button" aria-label="Open image gallery" title="Open image gallery" type="button" disabled={!editable} onClick={() => setShowMediaGallery(true)}><RibbonIcon name="gallery" /> Gallery</button>
-            <div className="shape-popover-anchor">
-              <button ref={shapeTriggerRef} className="shape-insert-button" aria-label="Insert shape" aria-haspopup="dialog" aria-expanded={showShapeGallery} title="Insert shape" disabled={!editable} type="button" onClick={() => { closeAllPopovers(); setShowShapeGallery((open) => !open); }}><RibbonIcon name="shapes" /> Shapes</button>
-              {editable && showShapeGallery && <ShapePickerPopover style={popoverPosition(shapeTriggerRef.current, 520, 0, Math.min(680, window.innerHeight - 32))} onSelect={handleInsertShape} />}
+            <div className="shape-popover-anchor" onPointerEnter={(event) => openShapeGalleryFromPointer(event.pointerType)} onPointerLeave={scheduleShapeGalleryClose}>
+              <button ref={shapeTriggerRef} className="shape-insert-button" aria-label="Insert shape" aria-haspopup="dialog" aria-expanded={showShapeGallery} title="Point to browse shapes or activate to open" disabled={!editable} type="button" onClick={() => { closeAllPopovers(); keepShapeGalleryOpen(); setShowShapeGallery(true); }}><RibbonIcon name="shapes" /> Shapes</button>
+              {editable && showShapeGallery && <ShapePickerPopover style={popoverPosition(shapeTriggerRef.current, 520, 0, Math.min(680, window.innerHeight - 32))} onPointerEnter={keepShapeGalleryOpen} isClosing={shapeGalleryClosing} onSelect={handleInsertShape} />}
             </div>
           </div>
           <div className="toolbar-group toolbar-more-group">

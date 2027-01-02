@@ -340,7 +340,7 @@ function shapeParts(definition: ShapeDefinition): Array<{ d: string; fill?: stri
   }
 }
 
-export function shapeSvgMarkup(shapeId: string, raw: Partial<ShapeFigureAttrs> = {}, width = 260, height = 150) {
+export function shapeSvgMarkup(shapeId: string, raw: Partial<ShapeFigureAttrs> = {}, width = 260, height = 150, preserveAspectRatio: 'none' | 'xMidYMid meet' = 'none') {
   const attrs = normalizeShapeAttrs({ ...raw, shape: shapeId });
   const definition = SHAPE_LIBRARY.find((entry) => entry.id === attrs.shape) ?? SHAPE_LIBRARY[0];
   const label = definition.label.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character] ?? character);
@@ -348,7 +348,7 @@ export function shapeSvgMarkup(shapeId: string, raw: Partial<ShapeFigureAttrs> =
   const dash = attrs.outlineStyle === 'dashed' ? ' stroke-dasharray="6 4"' : '';
   const paths = shapeParts(definition).map((part) => `<path d="${part.d}" fill="${part.fill ?? fill}" stroke="${attrs.outline}" stroke-width="${attrs.outlineWidth}" stroke-linejoin="round" stroke-linecap="round"${dash}/>`).join('');
   const filter = attrs.shadow ? ' filter="url(#shape-shadow)"' : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 70" width="${Math.round(width)}" height="${Math.round(height)}" preserveAspectRatio="none" role="img" aria-label="${label}"><title>${label}</title><defs><linearGradient id="shape-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${attrs.fill}"/><stop offset="100%" stop-color="${attrs.gradientEnd}"/></linearGradient><filter id="shape-shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#171020" flood-opacity=".28"/></filter></defs><g${filter}>${paths}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 70" width="${Math.round(width)}" height="${Math.round(height)}" preserveAspectRatio="${preserveAspectRatio}" role="img" aria-label="${label}"><title>${label}</title><defs><linearGradient id="shape-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${attrs.fill}"/><stop offset="100%" stop-color="${attrs.gradientEnd}"/></linearGradient><filter id="shape-shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#171020" flood-opacity=".28"/></filter></defs><g${filter}>${paths}</g></svg>`;
 }
 
 export function shapeSvgDomSpec(shapeId: string, raw: Partial<ShapeFigureAttrs> = {}) {
