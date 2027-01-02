@@ -25,6 +25,11 @@ blockquote { border-left: 3px solid #8d3de2; color: #58465f; margin: 1.5em 0; pa
 mark { color: inherit; }
 .somaflix-outlined { paint-order: stroke fill; }
 figure.image-figure { margin: 1.8em 0; }
+figure.shape-figure { display: block; margin: 1em auto 1.4em; max-width: 100%; break-inside: avoid; page-break-inside: avoid; }
+figure.shape-figure svg { display: block; width: 100%; height: 100%; }
+figure.shape-figure.layout-wrap-left { float: left; margin: .25em 1.2em .8em 0; }
+figure.shape-figure.layout-wrap-right { float: right; margin: .25em 0 .8em 1.2em; }
+figure.shape-figure.layout-separate-page { break-before: page; page-break-before: always; }
 figure.align-left { text-align: left; }
 figure.align-center { text-align: center; }
 figure.align-right { text-align: right; }

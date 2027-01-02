@@ -1,13 +1,15 @@
-import type { ChangeEvent, MouseEvent } from 'react';
+import { useState, type ChangeEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { NodeViewWrapper } from '@tiptap/react';
 import type { ReactNodeViewProps } from '@tiptap/react';
+import { beginNodeViewDrag } from '../editor/nodeViewDrag';
 import type { ImageAlignment, ImageEdition, ImageFigureAttrs, ImageLayout, ImageWidth } from '../types/studio';
 
 function stopEditorSelection(event: MouseEvent) {
   event.stopPropagation();
 }
 
-export function ImageFigureView({ node, selected, updateAttributes }: ReactNodeViewProps) {
+export function ImageFigureView({ node, selected, editor, getPos, updateAttributes }: ReactNodeViewProps) {
+  const [isDragging, setIsDragging] = useState(false);
   const attrs = node.attrs as ImageFigureAttrs;
   const layout = attrs.layout ?? 'inline';
   const edition = attrs.edition ?? 'both';
@@ -20,17 +22,31 @@ export function ImageFigureView({ node, selected, updateAttributes }: ReactNodeV
   return (
     <NodeViewWrapper
       as="figure"
-      className={`image-figure-node ${selected ? 'is-selected' : ''}`}
+      className={`image-figure-node ${selected ? 'is-selected' : ''} ${isDragging ? 'is-dragging' : ''}`}
+      onPointerDown={(event: ReactPointerEvent<HTMLElement>) => {
+        if (event.target instanceof Element && event.target.closest('.image-inline-toolbar, button, input, select, textarea')) return;
+        beginNodeViewDrag(
+          event,
+          editor,
+          getPos,
+          setIsDragging,
+          { offsetX: attrs.offsetX ?? 0, offsetY: attrs.offsetY ?? 0 },
+          (offset) => updateAttributes(offset),
+        );
+      }}
       data-alignment={attrs.alignment}
       data-image-figure
       data-layout={layout}
       data-edition={edition}
       data-print-grayscale={printGrayscale ? 'true' : 'false'}
       data-width={attrs.width}
+      data-offset-x={attrs.offsetX ?? 0}
+      data-offset-y={attrs.offsetY ?? 0}
+      style={{ transform: `translate3d(${attrs.offsetX ?? 0}px, ${attrs.offsetY ?? 0}px, 0)` }}
     >
       <img src={attrs.src} alt={attrs.alt} draggable={false} style={{ width: attrs.width }} />
       <figcaption data-empty={!attrs.caption}>{attrs.caption}</figcaption>
-      {selected && (
+      {selected && !isDragging && (
         <div className="image-inline-toolbar" contentEditable={false} onMouseDown={stopEditorSelection}>
           <label>
             <span>Alt text</span>

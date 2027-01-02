@@ -7,6 +7,9 @@ export type ImageAlignment = 'left' | 'center' | 'right';
 export type ImageWidth = '50%' | '75%' | '100%';
 export type ImageLayout = 'inline' | 'full-bleed' | 'separate-page' | 'wrap-left' | 'wrap-right';
 export type ImageEdition = 'both' | 'ebook' | 'print';
+export type ShapeLayout = 'inline' | 'wrap-left' | 'wrap-right' | 'top-bottom' | 'separate-page';
+export type ShapeFillMode = 'none' | 'solid' | 'gradient';
+export type ShapeOutlineStyle = 'solid' | 'dashed';
 export type ChapterStatus = 'draft' | 'under_review' | 'locked';
 export type CoverVariation = 'default' | 'minimal' | 'serif';
 export type BetaChapterScope = 'all' | 'selected';
@@ -62,8 +65,29 @@ export interface ImageFigureAttrs {
   layout: ImageLayout;
   edition: ImageEdition;
   printGrayscale: boolean;
+  /** Free-position offset from the node's original manuscript anchor, in CSS pixels. */
+  offsetX: number;
+  offsetY: number;
   /** Private Supabase Storage path. Local/mock images leave this empty. */
   storagePath?: string | null;
+}
+
+export interface ShapeFigureAttrs {
+  shape: string;
+  width: number;
+  height: number;
+  fill: string;
+  gradientEnd: string;
+  fillMode: ShapeFillMode;
+  outline: string;
+  outlineWidth: number;
+  outlineStyle: ShapeOutlineStyle;
+  shadow: boolean;
+  preset: string;
+  layout: ShapeLayout;
+  /** Free-position offset from the node's original manuscript anchor, in CSS pixels. */
+  offsetX: number;
+  offsetY: number;
 }
 
 export interface StudioMediaAsset {

@@ -29,6 +29,11 @@ mark { color: inherit; }
 }
 ul, ol { padding-left: 24pt; }
 figure.image-figure { margin: 20pt 0; break-inside: avoid; page-break-inside: avoid; }
+figure.shape-figure { display: block; margin: 14pt auto 18pt; max-width: 100%; break-inside: avoid; page-break-inside: avoid; }
+figure.shape-figure svg { display: block; width: 100%; height: 100%; }
+figure.shape-figure.layout-wrap-left { float: left; margin: 4pt 14pt 10pt 0; }
+figure.shape-figure.layout-wrap-right { float: right; margin: 4pt 0 10pt 14pt; }
+figure.shape-figure.layout-separate-page { break-before: page; page-break-before: always; }
 figure.align-left { text-align: left; } figure.align-center { text-align: center; } figure.align-right { text-align: right; }
 figure.image-figure img { display: inline-block; height: auto; max-width: 100%; }
 figure.width-50 img { width: 50%; } figure.width-75 img { width: 75%; } figure.width-100 img { width: 100%; }

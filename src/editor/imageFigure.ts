@@ -24,6 +24,8 @@ export const ImageFigure = Node.create({
       edition: { default: 'both' as ImageEdition },
       printGrayscale: { default: false },
       storagePath: { default: null },
+      offsetX: { default: 0 },
+      offsetY: { default: 0 },
     };
   },
 
@@ -45,6 +47,8 @@ export const ImageFigure = Node.create({
             edition: ['both', 'ebook', 'print'].includes(figure.dataset.edition ?? '') ? figure.dataset.edition as ImageEdition : 'both',
             printGrayscale: figure.dataset.printGrayscale === 'true',
             storagePath: figure.dataset.storagePath ?? null,
+            offsetX: Number.isFinite(Number(figure.dataset.offsetX)) ? Number(figure.dataset.offsetX) : 0,
+            offsetY: Number.isFinite(Number(figure.dataset.offsetY)) ? Number(figure.dataset.offsetY) : 0,
           } satisfies ImageFigureAttrs;
         },
       },
@@ -62,6 +66,8 @@ export const ImageFigure = Node.create({
         'data-layout': attrs.layout,
         'data-edition': attrs.edition,
         'data-print-grayscale': attrs.printGrayscale ? 'true' : 'false',
+        'data-offset-x': attrs.offsetX ?? 0,
+        'data-offset-y': attrs.offsetY ?? 0,
         ...(attrs.storagePath ? { 'data-storage-path': attrs.storagePath } : {}),
       }),
       ['img', { src: attrs.src, alt: attrs.alt }],

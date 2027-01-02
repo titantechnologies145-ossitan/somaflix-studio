@@ -21,6 +21,8 @@ export function imageAttrsFromFile(file: File): ImageFigureAttrs {
     edition: 'both',
     printGrayscale: false,
     storagePath: null,
+    offsetX: 0,
+    offsetY: 0,
   };
 }
 

@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 import type { Chapter, ImageFigureAttrs } from '../types/studio';
+import { normalizeShapeAttrs, shapeSvgMarkup } from '../editor/shapes';
 
 export interface ImageAsset {
   href: string;
@@ -65,6 +66,8 @@ export function normalizeImageAttrs(node: JSONContent): ImageFigureAttrs {
     edition: attrs.edition === 'ebook' || attrs.edition === 'print' ? attrs.edition : 'both',
     printGrayscale: attrs.printGrayscale === true,
     storagePath: typeof attrs.storagePath === 'string' ? attrs.storagePath : null,
+    offsetX: Number.isFinite(Number(attrs.offsetX)) ? Number(attrs.offsetX) : 0,
+    offsetY: Number.isFinite(Number(attrs.offsetY)) ? Number(attrs.offsetY) : 0,
   };
 }
 
@@ -221,7 +224,14 @@ function renderImageFigure(node: JSONContent, options: ManuscriptRenderOptions) 
     ? `<img src="${escapeXml(imageSrc)}" alt="${escapeXml(attrs.alt)}" />`
     : `<p class="image-unavailable">[Image: ${escapeXml(attrs.alt || 'Unavailable image')}]</p>`;
   const caption = attrs.caption ? `<figcaption>${escapeXml(attrs.caption)}</figcaption>` : '';
-  return `<figure class="${imageFigureClass(attrs)}">${image}${caption}</figure>`;
+  return `<figure class="${imageFigureClass(attrs)}" style="transform:translate(${attrs.offsetX}px,${attrs.offsetY}px)">${image}${caption}</figure>`;
+}
+
+function renderShapeFigure(node: JSONContent) {
+  const attrs = normalizeShapeAttrs(node.attrs);
+  const layout = attrs.layout === 'wrap-left' || attrs.layout === 'wrap-right' || attrs.layout === 'separate-page' ? attrs.layout : 'inline';
+  const svg = shapeSvgMarkup(attrs.shape, attrs, attrs.width, attrs.height);
+  return `<figure class="shape-figure layout-${layout}" style="width:${attrs.width}px;height:${attrs.height}px;transform:translate(${attrs.offsetX}px,${attrs.offsetY}px)">${svg}</figure>`;
 }
 
 export function renderNode(node: JSONContent, options: ManuscriptRenderOptions = {}): string {
@@ -238,6 +248,7 @@ export function renderNode(node: JSONContent, options: ManuscriptRenderOptions =
     case 'listItem': return `<li>${renderChildren(node.content ?? [], options)}</li>`;
     case 'horizontalRule': return '<hr />';
     case 'imageFigure': return renderImageFigure(node, options);
+    case 'shapeFigure': return renderShapeFigure(node);
     case 'text': return renderInline(node, options);
     case 'hardBreak': return '<br />';
     default: return renderChildren(node.content ?? [], options);

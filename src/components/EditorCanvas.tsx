@@ -12,8 +12,10 @@ import { studioExtensions } from '../editor/extensions';
 import { imageFilesFromDataTransfer, imageFilesFromList, insertImageFiles, insertImageFilesAtView } from '../editor/imageInsertion';
 import { DevicePreview } from './DevicePreview';
 import { MediaAssetGallery } from './MediaAssetGallery';
+import { ShapePickerPopover } from './ShapePickerPopover';
 import { FontPickerPopover, HighlightPopover, TextColorPopover, type FontChoice } from './FormattingPopovers';
 import { readFormattingPreferences, writeFormattingPreferences, type FormattingPreferences } from '../lib/formattingPreferences';
+import { createShapeAttrs, type ShapeDefinition } from '../editor/shapes';
 
 interface EditorCanvasProps {
   chapter: Chapter;
@@ -52,7 +54,7 @@ function ToolbarButton({
   );
 }
 
-function RibbonIcon({ name }: { name: 'align-left' | 'align-center' | 'align-right' | 'align-justify' | 'bullet-list' | 'number-list' | 'image' | 'gallery' | 'highlight' }) {
+function RibbonIcon({ name }: { name: 'align-left' | 'align-center' | 'align-right' | 'align-justify' | 'bullet-list' | 'number-list' | 'image' | 'gallery' | 'shapes' | 'highlight' }) {
   const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.45, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   const alignPaths = {
     'align-left': ['M2 3h12', 'M2 6.3h8.5', 'M2 9.7h12', 'M2 13h8.5'],
@@ -67,6 +69,7 @@ function RibbonIcon({ name }: { name: 'align-left' | 'align-center' | 'align-rig
   if (name === 'number-list') return <svg className="ribbon-icon ribbon-number-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}><path d="M6 4h8M6 8h8M6 12h8" /><text x="1" y="5">1</text><text x="1" y="9">2</text><text x="1" y="13">3</text></svg>;
   if (name === 'image') return <svg className="ribbon-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}><rect x="1.5" y="2" width="13" height="12" rx="1.4" /><circle cx="5" cy="5.4" r="1.1" /><path d="m2.5 12 3.7-3.6 2.4 2.2 2.2-2 2.7 2.6" /></svg>;
   if (name === 'gallery') return <svg className="ribbon-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}><rect x="1.5" y="1.5" width="5.5" height="5.5" rx=".7" /><rect x="9" y="1.5" width="5.5" height="5.5" rx=".7" /><rect x="1.5" y="9" width="5.5" height="5.5" rx=".7" /><rect x="9" y="9" width="5.5" height="5.5" rx=".7" /></svg>;
+  if (name === 'shapes') return <svg className="ribbon-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}><rect x="1.5" y="2" width="5.5" height="5.5" rx=".6" /><circle cx="11.5" cy="4.8" r="2.6" /><path d="M3 14 6 9l3 5z" /></svg>;
   return <svg className="ribbon-icon" viewBox="0 0 16 16" aria-hidden="true" {...common}><path d="m3 10.8 6.8-6.9 2.6 2.6-6.8 6.9-3.2.6zM8.5 5.3l2.6 2.6M2 14h12" /></svg>;
 }
 
@@ -121,11 +124,13 @@ function applyTextCase(editor: Editor, mode: string) {
 }
 export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, focusOnMount = false, onEditorFocused, ownerId, mediaAssets, mediaLoading, mediaError, onRefreshMediaAssets, onDeleteMediaAsset }: EditorCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const shapeTriggerRef = useRef<HTMLButtonElement>(null);
   const fontTriggerRef = useRef<HTMLButtonElement>(null);
   const textColorTriggerRef = useRef<HTMLButtonElement>(null);
   const highlightTriggerRef = useRef<HTMLButtonElement>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
+  const [showShapeGallery, setShowShapeGallery] = useState(false);
   const [moreFormattingOpen, setMoreFormattingOpen] = useState(false);
   const [openPopovers, setOpenPopovers] = useState<Record<FormattingPopoverKey, boolean>>({ font: false, textColor: false, highlight: false });
   const togglePopover = (key: FormattingPopoverKey) => setOpenPopovers((current) => ({ ...current, [key]: !current[key] }));
@@ -166,6 +171,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
       closeAllPopovers();
       setMoreFormattingOpen(false);
       setShowMediaGallery(false);
+      setShowShapeGallery(false);
     }
   }, [editable]);
 
@@ -173,6 +179,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
     closeAllPopovers();
     setMoreFormattingOpen(false);
     setShowMediaGallery(false);
+    setShowShapeGallery(false);
   }, [chapter.id]);
 
   useEffect(() => {
@@ -186,17 +193,18 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
     return () => window.removeEventListener('keydown', handleShortcut);
   }, [editable]);
   useEffect(() => {
-    if (!Object.values(openPopovers).some(Boolean)) return;
+    if (!Object.values(openPopovers).some(Boolean) && !showShapeGallery) return;
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest('.toolbar-popover-anchor, .format-popover')) return;
+      if (target.closest('.toolbar-popover-anchor, .format-popover, .shape-popover-anchor, .shape-picker-popover')) return;
       closeAllPopovers();
+      setShowShapeGallery(false);
     };
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeAllPopovers();
+      if (event.key === 'Escape') { closeAllPopovers(); setShowShapeGallery(false); }
     };
-    const handleResize = () => closeAllPopovers();
+    const handleResize = () => { closeAllPopovers(); setShowShapeGallery(false); };
     document.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleEscape);
     window.addEventListener('resize', handleResize);
@@ -205,7 +213,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
       window.removeEventListener('keydown', handleEscape);
       window.removeEventListener('resize', handleResize);
     };
-  }, [openPopovers]);
+  }, [openPopovers, showShapeGallery]);
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -301,6 +309,21 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
     event.currentTarget.value = '';
   };
 
+  const handleInsertShape = (shape: ShapeDefinition) => {
+    const insertionPosition = editor.state.selection.from;
+    const inserted = editor.chain().focus().insertContent({ type: 'shapeFigure', attrs: createShapeAttrs(shape.id) }).run();
+    if (inserted) {
+      const shapePositions: number[] = [];
+      editor.state.doc.descendants((node, position) => {
+        if (node.type.name === 'shapeFigure') shapePositions.push(position);
+      });
+      const nearestPosition = shapePositions.reduce<number | null>((closest, position) =>
+        closest === null || Math.abs(position - insertionPosition) < Math.abs(closest - insertionPosition) ? position : closest, null);
+      if (nearestPosition !== null) editor.commands.setNodeSelection(nearestPosition);
+    }
+    setShowShapeGallery(false);
+  };
+
   const blockType = editor.isActive('heading', { level: 1 })
     ? 'heading-1'
     : editor.isActive('heading', { level: 2 })
@@ -340,7 +363,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
   return (
     <main className="studio-canvas studio-canvas-editor">
       <div className="editor-toolbar" aria-label="Formatting toolbar">
-        <div className="editor-toolbar-primary" onScroll={closeAllPopovers}>
+        <div className="editor-toolbar-primary" tabIndex={0} aria-label="Editor tools; scroll horizontally to see more controls" onScroll={closeAllPopovers}>
           <div className="toolbar-group toolbar-block-group">
             <select aria-label="Block style" value={blockType} disabled={!editable} onChange={(event) => {
               const value = event.currentTarget.value;
@@ -402,6 +425,10 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
           <div className="toolbar-group toolbar-insert-group">
             <button className="image-insert-button" aria-label="Insert image" title="Insert image" disabled={!editable} type="button" onClick={() => fileInputRef.current?.click()}><RibbonIcon name="image" /> Image</button>
             <button className="image-gallery-button" aria-label="Open image gallery" title="Open image gallery" type="button" disabled={!editable} onClick={() => setShowMediaGallery(true)}><RibbonIcon name="gallery" /> Gallery</button>
+            <div className="shape-popover-anchor">
+              <button ref={shapeTriggerRef} className="shape-insert-button" aria-label="Insert shape" aria-haspopup="dialog" aria-expanded={showShapeGallery} title="Insert shape" disabled={!editable} type="button" onClick={() => { closeAllPopovers(); setShowShapeGallery((open) => !open); }}><RibbonIcon name="shapes" /> Shapes</button>
+              {editable && showShapeGallery && <ShapePickerPopover style={popoverPosition(shapeTriggerRef.current, 520, 0, Math.min(680, window.innerHeight - 32))} onSelect={handleInsertShape} />}
+            </div>
           </div>
           <div className="toolbar-group toolbar-more-group">
             <button className="toolbar-more-toggle" type="button" disabled={!editable} aria-expanded={moreFormattingOpen} aria-controls="editor-secondary-ribbon" title="More formatting (Ctrl/⌘+Alt+M)" onClick={() => setMoreFormattingOpen((open) => !open)}>{moreFormattingOpen ? 'Less formatting' : 'More formatting'} <span aria-hidden="true">{moreFormattingOpen ? '⌃' : '⌄'}</span></button>
@@ -468,7 +495,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
           onClose={() => setShowMediaGallery(false)}
           onRefresh={onRefreshMediaAssets}
           onInsert={(asset) => {
-            const attrs: ImageFigureAttrs = { src: asset.src, alt: asset.name, caption: '', alignment: 'center', width: '100%', layout: 'inline', edition: 'both', printGrayscale: false, storagePath: asset.storagePath };
+            const attrs: ImageFigureAttrs = { src: asset.src, alt: asset.name, caption: '', alignment: 'center', width: '100%', layout: 'inline', edition: 'both', printGrayscale: false, storagePath: asset.storagePath, offsetX: 0, offsetY: 0 };
             if (editor.chain().focus().insertContent({ type: 'imageFigure', attrs }).run()) setShowMediaGallery(false);
           }}
           onDelete={onDeleteMediaAsset}

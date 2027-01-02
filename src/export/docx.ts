@@ -12,6 +12,7 @@ import {
 } from 'docx';
 import type { JSONContent } from '@tiptap/core';
 import type { Chapter } from '../types/studio';
+import { normalizeShapeAttrs, shapeSvgMarkup } from '../editor/shapes';
 import {
   hasLeadingChapterHeading,
   isImageIncluded,
@@ -190,6 +191,49 @@ async function imageParagraphs(node: JSONContent, assets: Map<string, ImageAsset
   ];
 }
 
+async function svgFallbackPng(svg: string, width: number, height: number): Promise<Uint8Array> {
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * 2));
+    canvas.height = Math.max(1, Math.round(height * 2));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Canvas is unavailable');
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not render shape fallback')), 'image/png'));
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function shapeParagraphs(node: JSONContent): Promise<Paragraph[]> {
+  const attrs = normalizeShapeAttrs(node.attrs);
+  const width = Math.min(420, attrs.width * .75);
+  const height = Math.min(320, attrs.height * .75);
+  const svg = shapeSvgMarkup(attrs.shape, attrs, attrs.width, attrs.height);
+  try {
+    const fallback = await svgFallbackPng(svg, width, height);
+    const alignment = attrs.layout === 'wrap-left' ? AlignmentType.LEFT : attrs.layout === 'wrap-right' ? AlignmentType.RIGHT : AlignmentType.CENTER;
+    return [new Paragraph({
+      pageBreakBefore: attrs.layout === 'separate-page',
+      alignment,
+      children: [new ImageRun({
+        data: new TextEncoder().encode(svg),
+        type: 'svg',
+        fallback: { type: 'png', data: fallback },
+        transformation: { width, height },
+        altText: { title: attrs.shape, description: `${attrs.shape} shape` },
+      })],
+    })];
+  } catch {
+    return [new Paragraph({ pageBreakBefore: attrs.layout === 'separate-page', children: [new TextRun({ text: `[Shape: ${attrs.shape}]`, italics: true, color: '6B6170' })] })];
+  }
+}
+
 async function blockParagraphs(node: JSONContent, assets: Map<string, ImageAsset>): Promise<Paragraph[]> {
   switch (node.type) {
     case 'paragraph': return [contentParagraph(node.content ?? [], { attrs: node.attrs })];
@@ -202,6 +246,7 @@ async function blockParagraphs(node: JSONContent, assets: Map<string, ImageAsset
     case 'bulletList': return listParagraphs(node, false, 0, assets);
     case 'orderedList': return listParagraphs(node, true, 0, assets);
     case 'imageFigure': return imageParagraphs(node, assets);
+    case 'shapeFigure': return shapeParagraphs(node);
     case 'horizontalRule': return [new Paragraph({ children: [new TextRun({ text: '──────────', color: 'A99EAE' })] })];
     case 'doc': {
       const paragraphs: Paragraph[] = [];
