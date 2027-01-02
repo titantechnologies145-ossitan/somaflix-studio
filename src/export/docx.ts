@@ -1,6 +1,7 @@
 import {
   AlignmentType,
   BorderStyle,
+  PageOrientation as DocxPageOrientation,
   Document,
   HeadingLevel,
   ImageRun,
@@ -11,7 +12,7 @@ import {
   UnderlineType,
 } from 'docx';
 import type { JSONContent } from '@tiptap/core';
-import type { Chapter } from '../types/studio';
+import type { Chapter, PageOrientation as StudioPageOrientation } from '../types/studio';
 import { normalizeShapeAttrs, shapeSvgMarkup } from '../editor/shapes';
 import {
   hasLeadingChapterHeading,
@@ -26,6 +27,7 @@ import {
 export interface DocxExportOptions {
   title: string;
   author: string;
+  pageOrientation?: StudioPageOrientation;
   chapters: Chapter[];
 }
 
@@ -279,7 +281,7 @@ export async function createDocx(options: DocxExportOptions) {
         levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.START, style: { paragraph: { indent: { left: 720, hanging: 360 } } } }],
       }],
     },
-    sections: [{ properties: { page: { margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 } } }, children }],
+    sections: [{ properties: { page: { size: { orientation: options.pageOrientation === 'landscape' ? DocxPageOrientation.LANDSCAPE : DocxPageOrientation.PORTRAIT }, margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 } } }, children }],
   });
   return Packer.toBlob(document);
 }

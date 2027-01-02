@@ -2539,3 +2539,35 @@ button { color: inherit; cursor: pointer; }
 .studio-app-editor .device-screen .device-prose figure.shape-figure { max-width: 100%; margin: 1.1em auto; }
 .studio-app-editor .device-screen .device-prose figure.shape-figure svg { max-width: 100%; height: auto; }
 .studio-app-editor .device-screen .device-empty { color: #817887; font-style: italic; }
+
+/* Portrait/landscape manuscript page setup from the secondary ribbon. */
+.studio-app-editor .editor-page.orientation-landscape {
+  width: min(100%, 980px);
+  max-width: 980px;
+  min-height: 680px;
+  padding: 86px clamp(42px, 7vw, 100px) 64px;
+}
+.studio-app-editor .page-orientation-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 3px;
+  color: #cdbdd8;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.studio-app-editor .page-orientation-control select {
+  width: 112px;
+  min-width: 112px;
+}
+@media (max-width: 680px) {
+  .studio-app-editor .editor-page.orientation-landscape {
+    min-height: 520px;
+    padding: 54px 28px 44px;
+  }
+  .studio-app-editor .page-orientation-control {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+}

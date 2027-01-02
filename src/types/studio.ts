@@ -12,6 +12,7 @@ export type ShapeFillMode = 'none' | 'solid' | 'gradient';
 export type ShapeOutlineStyle = 'solid' | 'dashed';
 export type ChapterStatus = 'draft' | 'under_review' | 'locked';
 export type CoverVariation = 'default' | 'minimal' | 'serif';
+export type PageOrientation = 'portrait' | 'landscape';
 export type BetaChapterScope = 'all' | 'selected';
 
 export interface PublishMetadata {
@@ -22,6 +23,7 @@ export interface PublishMetadata {
   publisher: string;
   publicationDate: string;
   language: string;
+  pageOrientation?: PageOrientation;
   bisacCategories: string[];
   keywords: string[];
   coverVariation: CoverVariation;

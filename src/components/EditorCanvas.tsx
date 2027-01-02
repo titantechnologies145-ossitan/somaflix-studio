@@ -5,7 +5,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Typography from '@tiptap/extension-typography';
 import { Slice } from '@tiptap/pm/model';
 import type { Editor, JSONContent } from '@tiptap/core';
-import type { Chapter, ChapterStatus, ImageFigureAttrs, StudioMediaAsset, StudioMode } from '../types/studio';
+import type { Chapter, ChapterStatus, ImageFigureAttrs, PageOrientation, StudioMediaAsset, StudioMode } from '../types/studio';
 import { countDocumentWords } from '../editor/document';
 import { normalizePastedText, sanitizePastedHtml } from '../editor/pasteScrubber';
 import { studioExtensions } from '../editor/extensions';
@@ -20,6 +20,8 @@ import { createShapeAttrs, type ShapeDefinition } from '../editor/shapes';
 interface EditorCanvasProps {
   chapter: Chapter;
   mode: StudioMode;
+  pageOrientation: PageOrientation;
+  onPageOrientationChange: (orientation: PageOrientation) => void;
   onDocumentChange: (chapterId: string, content: JSONContent, wordCount: number) => void;
   onStatusChange: (chapterId: string, status: ChapterStatus) => void;
   focusOnMount?: boolean;
@@ -122,7 +124,7 @@ function applyTextCase(editor: Editor, mode: string) {
   if (transaction.docChanged) editor.view.dispatch(transaction);
   editor.commands.focus();
 }
-export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, focusOnMount = false, onEditorFocused, ownerId, mediaAssets, mediaLoading, mediaError, onRefreshMediaAssets, onDeleteMediaAsset }: EditorCanvasProps) {
+export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientationChange, onDocumentChange, onStatusChange, focusOnMount = false, onEditorFocused, ownerId, mediaAssets, mediaLoading, mediaError, onRefreshMediaAssets, onDeleteMediaAsset }: EditorCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const shapeTriggerRef = useRef<HTMLButtonElement>(null);
   const fontTriggerRef = useRef<HTMLButtonElement>(null);
@@ -467,6 +469,14 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
                 <option value="">Paragraph spacing</option><option value="0">None</option><option value="8">Compact</option><option value="16">Normal</option><option value="24">Wide</option><option value="32">Extra wide</option>
               </select>
             </div>
+            <div className="toolbar-group page-orientation-group" role="group" aria-label="Page orientation">
+              <label className="page-orientation-control">
+                <span>Page orientation</span>
+                <select aria-label="Page orientation" value={pageOrientation} disabled={!editable} onChange={(event) => onPageOrientationChange(event.currentTarget.value as PageOrientation)}>
+                  <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
+                </select>
+              </label>
+            </div>
             <div className="toolbar-group" role="group" aria-label="Block shading and borders">
               <select aria-label="Block shading" value={editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').shading ?? ''} disabled={!editable} onChange={(event) => editor.chain().focus().updateAttributes(editor.isActive('heading') ? 'heading' : 'paragraph', { shading: event.currentTarget.value || null }).run()}>
                 <option value="">Block shading</option><option value="#f2e9ff">Lavender</option><option value="#f8e7ef">Rose</option><option value="#f4e8cf">Warm</option><option value="#e3eff5">Sky</option><option value="#e3f2e9">Mint</option>
@@ -481,7 +491,7 @@ export function EditorCanvas({ chapter, mode, onDocumentChange, onStatusChange, 
           </div>
         )}
       </div>
-      <EditorContent editor={editor} className="editor-page" />
+      <EditorContent editor={editor} className={`editor-page orientation-${pageOrientation}`} />
       {!editable && <p className="editor-lock-note" role="status">This chapter is locked. Unlock it to edit; reading, comments and export remain available.</p>}
       {imageError && <p className="editor-inline-error" role="alert">{imageError}</p>}
       <div className="editor-footer"><span>⌘ Enter to insert a scene break</span><span>Autosave is ready</span></div>
