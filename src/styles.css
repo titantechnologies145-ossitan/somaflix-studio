@@ -2066,7 +2066,7 @@ button { color: inherit; cursor: pointer; }
 }
 
 /* Keep labeled ribbon actions wide enough after enlarging icon buttons. */
-.studio-app-editor .editor-toolbar .toolbar-group button:not(.font-format-trigger):not(.image-insert-button):not(.image-gallery-button):not(.toolbar-more-toggle) {
+.studio-app-editor .editor-toolbar .toolbar-group button:not(.font-format-trigger):not(.image-insert-button):not(.image-gallery-button):not(.toolbar-more-toggle):not(.orientation-menu-trigger):not(.orientation-menu-item) {
   width: 30px;
   min-width: 30px;
   height: 30px;
@@ -2547,27 +2547,72 @@ button { color: inherit; cursor: pointer; }
   min-height: 680px;
   padding: 86px clamp(42px, 7vw, 100px) 64px;
 }
-.studio-app-editor .page-orientation-control {
+.studio-app-editor .page-orientation-menu-anchor { position: relative; display: inline-flex; }
+.studio-app-editor .orientation-menu-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding-inline: 3px;
-  color: #cdbdd8;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid #3a3044;
+  border-radius: 6px;
+  background: #242229;
+  color: #e6e0eb;
+  box-shadow: none;
   font-size: 11px;
+  font-weight: 500;
   white-space: nowrap;
 }
-.studio-app-editor .page-orientation-control select {
-  width: 112px;
-  min-width: 112px;
+.studio-app-editor .orientation-menu-trigger:hover:not(:disabled),
+.studio-app-editor .orientation-menu-trigger[aria-expanded='true'] { border-color: #8152a3; background: #2c1d3a; color: #fff; }
+.studio-app-editor .orientation-menu-trigger:disabled { opacity: .45; cursor: not-allowed; }
+.studio-app-editor .editor-toolbar .page-orientation-group .orientation-menu-trigger { width: auto; min-width: 0; max-width: none; height: 26px; min-height: 26px; flex: 0 0 auto; }
+.studio-app-editor .orientation-menu-trigger > svg:first-child { width: 15px; height: 15px; fill: none; stroke: #c7b8d1; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.studio-app-editor .orientation-menu-trigger > svg:first-child .orientation-blue-mark { stroke: #c084fc; stroke-width: 1.7; }
+.studio-app-editor .orientation-menu-trigger .orientation-caret { width: 10px; height: 10px; fill: none; stroke: #a99bb5; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 120ms ease; }
+.studio-app-editor .orientation-menu-trigger .orientation-caret.is-open { transform: rotate(180deg); }
+.studio-app-editor .orientation-menu {
+  position: fixed;
+  z-index: 70;
+  display: grid;
+  width: 160px;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid #493357;
+  border-radius: 9px;
+  background: #17121f;
+  box-shadow: 0 14px 30px #0009, 0 0 0 1px #d7a6ff0b;
+  color: #f3edf8;
 }
+.studio-app-editor .editor-toolbar .page-orientation-group .orientation-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 33px;
+  min-height: 33px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #d8cce2;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+.studio-app-editor .editor-toolbar .page-orientation-group .orientation-menu-item:hover,
+.studio-app-editor .editor-toolbar .page-orientation-group .orientation-menu-item:focus-visible { background: #2b1c38; color: #fff; }
+.studio-app-editor .editor-toolbar .page-orientation-group .orientation-menu-item.is-selected { border-color: #694582; background: #2c1c3a; color: #f4eaff; }
+.studio-app-editor .orientation-option-icon { display: grid; width: 26px; height: 26px; flex: 0 0 26px; place-items: center; border: 1px solid #3b2d47; border-radius: 5px; background: #211a2a; color: #c9a6e8; }
+.studio-app-editor .orientation-option-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linejoin: round; }
+.studio-app-editor .orientation-selected-check { width: 13px; height: 13px; margin-left: auto; fill: none; stroke: #d4a5ff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.studio-app-editor .orientation-menu-trigger:focus-visible,
+.studio-app-editor .orientation-menu-item:focus-visible { outline: 2px solid #bd8be8; outline-offset: 1px; }
 @media (max-width: 680px) {
-  .studio-app-editor .editor-page.orientation-landscape {
-    min-height: 520px;
-    padding: 54px 28px 44px;
-  }
-  .studio-app-editor .page-orientation-control {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 3px;
-  }
+  .studio-app-editor .editor-page.orientation-landscape { min-height: 520px; padding: 54px 28px 44px; }
+  .studio-app-editor .orientation-menu { width: 156px; }
 }

@@ -130,10 +130,13 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
   const fontTriggerRef = useRef<HTMLButtonElement>(null);
   const textColorTriggerRef = useRef<HTMLButtonElement>(null);
   const highlightTriggerRef = useRef<HTMLButtonElement>(null);
+  const orientationTriggerRef = useRef<HTMLButtonElement>(null);
+  const orientationMenuRef = useRef<HTMLDivElement>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
   const [showShapeGallery, setShowShapeGallery] = useState(false);
   const [moreFormattingOpen, setMoreFormattingOpen] = useState(false);
+  const [orientationMenuOpen, setOrientationMenuOpen] = useState(false);
   const [openPopovers, setOpenPopovers] = useState<Record<FormattingPopoverKey, boolean>>({ font: false, textColor: false, highlight: false });
   const togglePopover = (key: FormattingPopoverKey) => setOpenPopovers((current) => ({ ...current, [key]: !current[key] }));
   const closePopover = (key: FormattingPopoverKey) => setOpenPopovers((current) => ({ ...current, [key]: false }));
@@ -174,6 +177,7 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
       setMoreFormattingOpen(false);
       setShowMediaGallery(false);
       setShowShapeGallery(false);
+      setOrientationMenuOpen(false);
     }
   }, [editable]);
 
@@ -182,7 +186,33 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
     setMoreFormattingOpen(false);
     setShowMediaGallery(false);
     setShowShapeGallery(false);
+    setOrientationMenuOpen(false);
   }, [chapter.id]);
+
+  useEffect(() => {
+    if (!orientationMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !orientationMenuRef.current?.contains(event.target)) {
+        setOrientationMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOrientationMenuOpen(false);
+        orientationTriggerRef.current?.focus();
+      }
+    };
+    const handleResize = () => setOrientationMenuOpen(false);
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [orientationMenuOpen]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -470,12 +500,20 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
               </select>
             </div>
             <div className="toolbar-group page-orientation-group" role="group" aria-label="Page orientation">
-              <label className="page-orientation-control">
-                <span>Page orientation</span>
-                <select aria-label="Page orientation" value={pageOrientation} disabled={!editable} onChange={(event) => onPageOrientationChange(event.currentTarget.value as PageOrientation)}>
-                  <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
-                </select>
-              </label>
+              <div className="page-orientation-menu-anchor" ref={orientationMenuRef}>
+                <button ref={orientationTriggerRef} className="orientation-menu-trigger" type="button" aria-label="Page orientation" aria-haspopup="menu" aria-expanded={orientationMenuOpen} title="Page orientation" disabled={!editable} onClick={() => setOrientationMenuOpen((open) => !open)}>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.2 3.2h7.2l3 3v3.1H6.2a2 2 0 0 0-2 2v3.5H3.1a1.4 1.4 0 0 1-1.4-1.4V4.6a1.4 1.4 0 0 1 1.4-1.4h1.1Z" /><path d="M11.4 3.2v3h3M7.2 15.1h8.6a2 2 0 0 0 2-2V8.8M15.4 6.7l2.4 2.1 1.1-2.9" className="orientation-blue-mark" /></svg>
+                  <span>Orientation</span>
+                  <svg className={`orientation-caret${orientationMenuOpen ? ' is-open' : ''}`} viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3" /></svg>
+                </button>
+                {orientationMenuOpen && <div className="orientation-menu" role="menu" aria-label="Page orientation options" style={popoverPosition(orientationTriggerRef.current, 172, 0, 120)}>
+                  {(['portrait', 'landscape'] as const).map((orientation) => <button key={orientation} type="button" role="menuitemradio" aria-checked={pageOrientation === orientation} className={`orientation-menu-item${pageOrientation === orientation ? ' is-selected' : ''}`} onClick={() => { onPageOrientationChange(orientation); setOrientationMenuOpen(false); orientationTriggerRef.current?.focus(); }}>
+                    <span className="orientation-option-icon" aria-hidden="true"><svg viewBox="0 0 20 20">{orientation === 'portrait' ? <path d="M5 2.5h7l3 3v12H5zM12 2.5v3h3" /> : <path d="M2.5 5h12l3 3v7H2.5zM14.5 5v3h3" />}</svg></span>
+                    <span>{orientation === 'portrait' ? 'Portrait' : 'Landscape'}</span>
+                    {pageOrientation === orientation && <svg className="orientation-selected-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3.2 3.1L13 4.8" /></svg>}
+                  </button>)}
+                </div>}
+              </div>
             </div>
             <div className="toolbar-group" role="group" aria-label="Block shading and borders">
               <select aria-label="Block shading" value={editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').shading ?? ''} disabled={!editable} onChange={(event) => editor.chain().focus().updateAttributes(editor.isActive('heading') ? 'heading' : 'paragraph', { shading: event.currentTarget.value || null }).run()}>
