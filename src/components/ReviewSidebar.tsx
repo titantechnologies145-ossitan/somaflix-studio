@@ -78,6 +78,7 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
   const [noteDraft, setNoteDraft] = useState<{ category: StoryNoteCategory; title: string; body: string }>({ category: 'character', title: '', body: '' });
   const [noteBusy, setNoteBusy] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const visibleComments = useMemo(
     () => commentScope === 'all' ? comments : comments.filter((comment) => comment.chapterId === chapter.id),
     [chapter.id, commentScope, comments],
@@ -300,6 +301,14 @@ export function ReviewSidebar({ chapter, chapters, bookTitle, bookAuthor, langua
       <div className="review-sidebar-heading">
         <h2 className="studio-overline">Inspector</h2>
         <button className="studio-icon-button review-collapse-button" onClick={onCollapse} type="button" aria-label="Collapse inspector" aria-expanded="true" title="Collapse Inspector"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M8.2 4.8 13.4 10l-5.2 5.2M13 10H5" /></svg></button>
+        <button className="mobile-inspector-back" onClick={onCollapse} type="button" aria-label="Back to editor">← <span>Inspector</span></button>
+        <div className="mobile-inspector-menu-wrap">
+          <button className="mobile-inspector-more" onClick={() => setMobileMenuOpen((open) => !open)} type="button" aria-label="Inspector options" aria-expanded={mobileMenuOpen}>···</button>
+          {mobileMenuOpen && <div className="mobile-inspector-menu" role="menu">
+            <button role="menuitem" type="button" onClick={() => { onPanelChange('publish'); setMobileMenuOpen(false); }}>Publish settings</button>
+            <button role="menuitem" type="button" onClick={() => { onPanelChange('beta'); setMobileMenuOpen(false); }}>Reader feedback</button>
+          </div>}
+        </div>
       </div>
       <div className="review-tabs" role="tablist" aria-label="Inspector sections">
         <button role="tab" aria-selected={panel === 'comments'} className={panel === 'comments' ? 'active' : ''} onClick={() => onPanelChange('comments')} type="button"><span className="review-tab-label">Comments</span><span className="review-tab-count">{visibleComments.filter((comment) => !comment.resolved).length}</span></button>

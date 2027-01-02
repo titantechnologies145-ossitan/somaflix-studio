@@ -74,6 +74,7 @@ const BOOK_TITLE = 'The Art of Beginning';
 const BOOK_AUTHOR = 'SomaFlix author';
 
 type SyncState = 'local' | 'offline' | 'syncing' | 'synced' | 'conflict';
+type MobileStudioTab = 'binder' | 'editor' | 'preview' | 'inspector';
 
 interface LayoutPreferences {
   leftCollapsed: boolean;
@@ -181,6 +182,9 @@ export default function App() {
   const [focusChapterId, setFocusChapterId] = useState<string | null>(null);
   const [editorRevision, setEditorRevision] = useState(0);
   const [mode, setMode] = useState<StudioMode>('editor');
+  const [mobileTab, setMobileTab] = useState<MobileStudioTab>('editor');
+  const [mobileExportSheetOpen, setMobileExportSheetOpen] = useState(true);
+  const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState(false);
   const [reviewPanel, setReviewPanel] = useState<ReviewPanel>('story-bible');
   const [leftCollapsed, setLeftCollapsed] = useState(() => readLayoutPreferences().leftCollapsed);
   const [rightCollapsed, setRightCollapsed] = useState(() => readLayoutPreferences().rightCollapsed);
@@ -211,6 +215,32 @@ export default function App() {
   useEffect(() => {
     chaptersRef.current = chapters;
   }, [chapters]);
+
+  useEffect(() => {
+    const updateKeyboardState = () => {
+      const target = document.activeElement;
+      const isTextEntry = target instanceof HTMLElement && (
+        target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
+      );
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const keyboardInset = Math.max(0, window.innerHeight - viewportHeight - (window.visualViewport?.offsetTop ?? 0));
+      document.documentElement.style.setProperty('--mobile-keyboard-height', `${keyboardInset}px`);
+      setMobileKeyboardOpen(isTextEntry && window.innerWidth < 640 && keyboardInset > 120);
+    };
+    const scheduleUpdate = () => requestAnimationFrame(updateKeyboardState);
+    document.addEventListener('focusin', scheduleUpdate);
+    document.addEventListener('focusout', scheduleUpdate);
+    window.visualViewport?.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('resize', scheduleUpdate);
+    scheduleUpdate();
+    return () => {
+      document.removeEventListener('focusin', scheduleUpdate);
+      document.removeEventListener('focusout', scheduleUpdate);
+      window.visualViewport?.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      document.documentElement.style.removeProperty('--mobile-keyboard-height');
+    };
+  }, []);
 
   useEffect(() => {
     if (loadedLayoutOwner.current !== layoutOwnerKey) {
@@ -1270,12 +1300,12 @@ export default function App() {
   }
 
   return (
-    <div className="studio-app studio-app-editor">
+    <div className={`studio-app studio-app-editor${mobileKeyboardOpen ? ' mobile-keyboard-open' : ''}`}>
       <TopBar bookTitle={bookTitle} chapterBreadcrumb={chapterBreadcrumb} wordCount={activeChapter.wordCount} accountName={ownerName} mode={mode} onModeChange={setMode} saveStatus={saveStatus} syncState={syncState} isExporting={isExporting} exportLabel={exportLabel} exportError={exportError} onExportEpub={exportBook} onExportDocx={exportDocxBook} onPrintPdf={printPdfBook} storageMode={cloudMode ? 'cloud' : 'local'} leftCollapsed={leftCollapsed} rightCollapsed={rightCollapsed} onToggleBinder={() => setLeftCollapsed((collapsed) => !collapsed)} onToggleInspector={() => setRightCollapsed((collapsed) => !collapsed)} onFocusMode={() => { const restore = leftCollapsed && rightCollapsed; setLeftCollapsed(!restore); setRightCollapsed(!restore); }} onHome={() => setShowHome(true)} />
       {cloudError && <div className="studio-cloud-alert" role="status">Cloud sync issue: {cloudError}</div>}
       {chapterConflict && <ConflictPrompt chapterTitle={chapterConflict.remote.title} onKeepLocal={keepLocalConflictDraft} onLoadCloud={loadCloudConflictVersion} onSaveSnapshot={saveCloudConflictSnapshot} />}
-      <div className={`studio-workspace ${leftCollapsed ? 'left-collapsed' : ''} ${rightCollapsed ? 'right-collapsed' : ''}`}>
-        {leftCollapsed ? <button className="binder-expand" type="button" onClick={() => setLeftCollapsed(false)} aria-label="Expand chapter binder" aria-expanded="false" title="Expand binder (Ctrl/⌘+Alt+B)"><span className="sidebar-restore-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="m8 4.8 5.2 5.2L8 15.2M5 10h8" /></svg></span><span className="sidebar-restore-label">Binder</span></button> : <ChapterBinder
+      <div className={`studio-workspace mobile-view-${mobileTab} ${leftCollapsed ? 'left-collapsed' : ''} ${rightCollapsed ? 'right-collapsed' : ''}`}>
+        {leftCollapsed && mobileTab !== 'binder' ? <button className="binder-expand" type="button" onClick={() => setLeftCollapsed(false)} aria-label="Expand chapter binder" aria-expanded="false" title="Expand binder (Ctrl/⌘+Alt+B)"><span className="sidebar-restore-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="m8 4.8 5.2 5.2L8 15.2M5 10h8" /></svg></span><span className="sidebar-restore-label">Binder</span></button> : <ChapterBinder
           chapters={chapters}
           activeChapterId={activeChapter.id}
           onCollapse={() => setLeftCollapsed(true)}
@@ -1291,12 +1321,43 @@ export default function App() {
           onDelete={deleteChapter}
         />}
         <EditorCanvas key={`${activeChapter.id}-${editorRevision}`} chapter={activeChapter} mode={mode} pageOrientation={publishMetadata.pageOrientation ?? 'portrait'} onPageOrientationChange={(pageOrientation) => updatePublishMetadata({ ...publishMetadata, pageOrientation })} pageBorder={publishMetadata.pageBorder ?? 'none'} pageBorderScope={publishMetadata.pageBorderScope ?? 'all-pages'} onPageBorderChange={(pageBorder) => updatePublishMetadata({ ...publishMetadata, pageBorder })} onPageBorderScopeChange={(pageBorderScope) => updatePublishMetadata({ ...publishMetadata, pageBorderScope })} ownerId={cloudContext?.ownerId} focusOnMount={focusChapterId === activeChapter.id} onEditorFocused={(chapterId) => setFocusChapterId((current) => current === chapterId ? null : current)} mediaAssets={mediaAssets} mediaLoading={mediaLoading} mediaError={mediaError} onRefreshMediaAssets={refreshMediaAssets} onDeleteMediaAsset={deleteMediaAsset} onDocumentChange={updateChapterDocument} onStatusChange={updateChapterStatus} />
-        {rightCollapsed ? (
+        {rightCollapsed && mobileTab !== 'inspector' ? (
           <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar" aria-expanded="false" title="Expand inspector (Ctrl/⌘+Alt+I)"><span className="sidebar-restore-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="m12 4.8-5.2 5.2 5.2 5.2M15 10H7" /></svg></span><span className="sidebar-restore-label">Inspector</span></button>
         ) : (
-          <ReviewSidebar chapter={activeChapter} chapters={chapters} bookTitle={bookTitle} bookAuthor={bookAuthor} language={publishMetadata.language} publishMetadata={publishMetadata} onPublishMetadataChange={updatePublishMetadata} betaLinks={betaLinks} betaFeedback={betaFeedback} onCreateBetaLink={createBetaLink} onDeactivateBetaLink={deactivateBetaLink} onDeleteBetaLink={deleteBetaLink} panel={reviewPanel} comments={comments} snapshots={snapshots} notes={storyNotes} onPanelChange={setReviewPanel} onCollapse={() => setRightCollapsed(true)} onAddComment={addComment} onResolveComment={resolveComment} onDeleteComment={deleteComment} onReportComment={reportComment} onSaveSnapshot={saveSnapshot} onRestoreSnapshot={restoreSnapshot} onDeleteSnapshot={deleteSnapshot} onCreateNote={createStoryNote} onUpdateNote={updateStoryNote} onDeleteNote={deleteStoryNote} onSelectChapter={setActiveChapterId} />
+          <ReviewSidebar chapter={activeChapter} chapters={chapters} bookTitle={bookTitle} bookAuthor={bookAuthor} language={publishMetadata.language} publishMetadata={publishMetadata} onPublishMetadataChange={updatePublishMetadata} betaLinks={betaLinks} betaFeedback={betaFeedback} onCreateBetaLink={createBetaLink} onDeactivateBetaLink={deactivateBetaLink} onDeleteBetaLink={deleteBetaLink} panel={reviewPanel} comments={comments} snapshots={snapshots} notes={storyNotes} onPanelChange={setReviewPanel} onCollapse={() => { setRightCollapsed(true); setMobileTab('editor'); }} onAddComment={addComment} onResolveComment={resolveComment} onDeleteComment={deleteComment} onReportComment={reportComment} onSaveSnapshot={saveSnapshot} onRestoreSnapshot={restoreSnapshot} onDeleteSnapshot={deleteSnapshot} onCreateNote={createStoryNote} onUpdateNote={updateStoryNote} onDeleteNote={deleteStoryNote} onSelectChapter={setActiveChapterId} />
         )}
       </div>
+      {mobileTab === 'preview' && <section className={`mobile-export-sheet${mobileExportSheetOpen ? ' is-open' : ''}`} aria-label="Export and publish">
+        <div className="mobile-export-sheet-heading">
+          <button className="mobile-export-sheet-toggle" type="button" aria-expanded={mobileExportSheetOpen} onClick={() => setMobileExportSheetOpen((open) => !open)}>
+            <span className="mobile-sheet-grabber" aria-hidden="true" />
+            <strong>Export &amp; Publish</strong>
+            <span className="mobile-chapter-count">{chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'}</span>
+          </button>
+          <button className="mobile-export-close" type="button" aria-label="Close export sheet" onClick={() => setMobileExportSheetOpen(false)}>×</button>
+        </div>
+        {mobileExportSheetOpen && <div className="mobile-export-sheet-content">
+          <p>Prepare your manuscript for readers or print.</p>
+          <button className="mobile-export-row" type="button" disabled={isExporting} onClick={exportBook}><span><strong>EPUB 3 (E-Book)</strong><small>Reflowable e-book</small></span><b>{exportLabel?.includes('EPUB') ? 'Preparing…' : 'Export'}</b></button>
+          <button className="mobile-export-row" type="button" disabled={isExporting} onClick={printPdfBook}><span><strong>Print PDF</strong><small>Open print layout</small></span><b>{exportLabel?.includes('PDF') ? 'Preparing…' : 'Save PDF'}</b></button>
+          <button className="mobile-export-row" type="button" disabled={isExporting} onClick={exportDocxBook}><span><strong>Microsoft Word (DOCX)</strong><small>Editable manuscript</small></span><b>{exportLabel?.includes('DOCX') ? 'Preparing…' : 'Export'}</b></button>
+          <button className="mobile-publish-cta" type="button" onClick={() => { setReviewPanel('publish'); setRightCollapsed(false); setMobileTab('inspector'); }}>Open publish settings</button>
+        </div>}
+      </section>}
+      <nav className="mobile-bottom-nav" aria-label="Studio navigation">
+        <button className={mobileTab === 'binder' ? 'active' : ''} aria-current={mobileTab === 'binder' ? 'page' : undefined} type="button" onClick={() => { setMobileTab('binder'); setLeftCollapsed(false); }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14v15H5zM8 4.5v15M10.5 8h5M10.5 12h5" /></svg><span>Binder</span>
+        </button>
+        <button className={mobileTab === 'editor' ? 'active' : ''} aria-current={mobileTab === 'editor' ? 'page' : undefined} type="button" onClick={() => { setMobileTab('editor'); setMode('editor'); }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5 5.7 14 16.5 3.2a2 2 0 0 1 2.8 2.8L8.5 16.8 4 19.5Z"/><path d="m14.8 4.9 2.8 2.8"/></svg><span>Editor</span>
+        </button>
+        <button className={mobileTab === 'preview' ? 'active' : ''} aria-current={mobileTab === 'preview' ? 'page' : undefined} type="button" onClick={() => { setMobileTab('preview'); setMode('preview'); setMobileExportSheetOpen(true); }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.1-5.5 9.5-5.5 9.5 5.5 9.5 5.5-3.1 5.5-9.5 5.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.7"/></svg><span>Preview</span>
+        </button>
+        <button className={mobileTab === 'inspector' ? 'active' : ''} aria-current={mobileTab === 'inspector' ? 'page' : undefined} type="button" onClick={() => { setMobileTab('inspector'); setRightCollapsed(false); }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.5-3.3 2.7-5 6.5-5s6 1.7 6.5 5"/></svg><span>Inspector</span>
+        </button>
+      </nav>
     </div>
   );
 }
