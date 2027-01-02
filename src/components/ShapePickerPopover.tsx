@@ -29,7 +29,7 @@ export function ShapePickerPopover({ onSelect, style }: { onSelect: (shape: Shap
             <div className="shape-picker-grid">
               {group.shapes.map((shape) => (
                 <button key={shape.id} type="button" aria-label={`Insert ${shape.label}`} title={shape.label} onClick={() => onSelect(shape)}>
-                  <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: shapeSvgMarkup(shape.id, { fill: '#ffffff', fillMode: 'none', outline: '#356cff', outlineWidth: 3 }, 36, 26) }} />
+                  <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: shapeSvgMarkup(shape.id, { fill: '#ffffff', fillMode: 'none', outline: '#4f7dff', outlineWidth: 4 }, 36, 26) }} />
                 </button>
               ))}
             </div>
