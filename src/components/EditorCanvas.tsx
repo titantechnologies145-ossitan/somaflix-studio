@@ -5,7 +5,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Typography from '@tiptap/extension-typography';
 import { Slice } from '@tiptap/pm/model';
 import type { Editor, JSONContent } from '@tiptap/core';
-import type { Chapter, ChapterStatus, ImageFigureAttrs, PageOrientation, StudioMediaAsset, StudioMode } from '../types/studio';
+import type { Chapter, ChapterStatus, ImageFigureAttrs, PageBorderPreset, PageBorderScope, PageOrientation, StudioMediaAsset, StudioMode } from '../types/studio';
 import { countDocumentWords } from '../editor/document';
 import { normalizePastedText, sanitizePastedHtml } from '../editor/pasteScrubber';
 import { studioExtensions } from '../editor/extensions';
@@ -22,6 +22,10 @@ interface EditorCanvasProps {
   mode: StudioMode;
   pageOrientation: PageOrientation;
   onPageOrientationChange: (orientation: PageOrientation) => void;
+  pageBorder: PageBorderPreset;
+  pageBorderScope: PageBorderScope;
+  onPageBorderChange: (border: PageBorderPreset) => void;
+  onPageBorderScopeChange: (scope: PageBorderScope) => void;
   onDocumentChange: (chapterId: string, content: JSONContent, wordCount: number) => void;
   onStatusChange: (chapterId: string, status: ChapterStatus) => void;
   focusOnMount?: boolean;
@@ -35,6 +39,27 @@ interface EditorCanvasProps {
 }
 
 type FormattingPopoverKey = 'font' | 'textColor' | 'highlight';
+
+const PAGE_BORDER_OPTIONS: Array<{ id: PageBorderPreset; label: string }> = [
+  { id: 'none', label: 'None' },
+  { id: 'classic-hairline', label: 'Classic hairline' },
+  { id: 'double-frame', label: 'Double frame' },
+  { id: 'ornamental-corners', label: 'Ornamental corners' },
+  { id: 'editorial-rules', label: 'Editorial rules' },
+];
+
+function PageBorderThumbnail({ preset }: { preset: PageBorderPreset }) {
+  const stroke = '#75637e';
+  return (
+    <svg viewBox="0 0 28 36" aria-hidden="true">
+      <rect x="2.5" y="1.5" width="23" height="33" rx="1.5" fill="#fff" stroke="#d8d2dc" />
+      {preset === 'classic-hairline' && <rect x="5" y="4" width="18" height="28" fill="none" stroke={stroke} strokeWidth="0.8" />}
+      {preset === 'double-frame' && <><rect x="4.5" y="4" width="19" height="28" fill="none" stroke={stroke} strokeWidth="1.2" /><rect x="7" y="6.5" width="14" height="23" fill="none" stroke={stroke} strokeWidth="0.65" /></>}
+      {preset === 'ornamental-corners' && <path d="M6 12V5h7M15 5h7v7M22 24v7h-7M13 31H6v-7" fill="none" stroke={stroke} strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />}
+      {preset === 'editorial-rules' && <><path d="M5 7h18M5 9h18M5 27h18M5 29h18" fill="none" stroke={stroke} strokeWidth="0.75" /><path d="M8 14h12M8 17h12M8 20h12" fill="none" stroke="#d6d0d9" strokeWidth="0.65" /></>}
+    </svg>
+  );
+}
 
 function ToolbarButton({
   label,
@@ -124,7 +149,7 @@ function applyTextCase(editor: Editor, mode: string) {
   if (transaction.docChanged) editor.view.dispatch(transaction);
   editor.commands.focus();
 }
-export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientationChange, onDocumentChange, onStatusChange, focusOnMount = false, onEditorFocused, ownerId, mediaAssets, mediaLoading, mediaError, onRefreshMediaAssets, onDeleteMediaAsset }: EditorCanvasProps) {
+export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientationChange, pageBorder, pageBorderScope, onPageBorderChange, onPageBorderScopeChange, onDocumentChange, onStatusChange, focusOnMount = false, onEditorFocused, ownerId, mediaAssets, mediaLoading, mediaError, onRefreshMediaAssets, onDeleteMediaAsset }: EditorCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const shapeTriggerRef = useRef<HTMLButtonElement>(null);
   const shapeHoverCloseRef = useRef<number | null>(null);
@@ -133,12 +158,14 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
   const highlightTriggerRef = useRef<HTMLButtonElement>(null);
   const orientationTriggerRef = useRef<HTMLButtonElement>(null);
   const orientationMenuRef = useRef<HTMLDivElement>(null);
+  const pageBorderTriggerRef = useRef<HTMLButtonElement>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [showMediaGallery, setShowMediaGallery] = useState(false);
   const [showShapeGallery, setShowShapeGallery] = useState(false);
   const [shapeGalleryClosing, setShapeGalleryClosing] = useState(false);
   const [moreFormattingOpen, setMoreFormattingOpen] = useState(false);
   const [orientationMenuOpen, setOrientationMenuOpen] = useState(false);
+  const [pageBorderMenuOpen, setPageBorderMenuOpen] = useState(false);
   const [openPopovers, setOpenPopovers] = useState<Record<FormattingPopoverKey, boolean>>({ font: false, textColor: false, highlight: false });
   const togglePopover = (key: FormattingPopoverKey) => setOpenPopovers((current) => ({ ...current, [key]: !current[key] }));
   const closePopover = (key: FormattingPopoverKey) => setOpenPopovers((current) => ({ ...current, [key]: false }));
@@ -214,6 +241,7 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
       setShowMediaGallery(false);
       closeShapeGallery();
       setOrientationMenuOpen(false);
+      setPageBorderMenuOpen(false);
     }
   }, [editable]);
 
@@ -223,6 +251,7 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
     setShowMediaGallery(false);
     closeShapeGallery();
     setOrientationMenuOpen(false);
+    setPageBorderMenuOpen(false);
   }, [chapter.id]);
 
   useEffect(() => {
@@ -261,18 +290,19 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
     return () => window.removeEventListener('keydown', handleShortcut);
   }, [editable]);
   useEffect(() => {
-    if (!Object.values(openPopovers).some(Boolean) && !showShapeGallery) return;
+    if (!Object.values(openPopovers).some(Boolean) && !showShapeGallery && !pageBorderMenuOpen) return;
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest('.toolbar-popover-anchor, .format-popover, .shape-popover-anchor, .shape-picker-popover')) return;
+      if (target.closest('.toolbar-popover-anchor, .format-popover, .shape-popover-anchor, .shape-picker-popover, .page-border-anchor, .page-border-popover')) return;
       closeAllPopovers();
       closeShapeGallery();
+      setPageBorderMenuOpen(false);
     };
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { closeAllPopovers(); closeShapeGallery(); }
+      if (event.key === 'Escape') { closeAllPopovers(); closeShapeGallery(); setPageBorderMenuOpen(false); }
     };
-    const handleResize = () => { closeAllPopovers(); closeShapeGallery(); };
+    const handleResize = () => { closeAllPopovers(); closeShapeGallery(); setPageBorderMenuOpen(false); };
     document.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleEscape);
     window.addEventListener('resize', handleResize);
@@ -281,7 +311,7 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
       window.removeEventListener('keydown', handleEscape);
       window.removeEventListener('resize', handleResize);
     };
-  }, [openPopovers, showShapeGallery]);
+  }, [openPopovers, showShapeGallery, pageBorderMenuOpen]);
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -355,7 +385,7 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
           <div><span className="studio-overline">Live device preview</span><h1>{chapter.title}</h1></div>
           <div className="canvas-heading-actions">{statusSelector}<span className="canvas-badge">Reader view</span></div>
         </div>
-        <DevicePreview chapter={chapter} />
+        <DevicePreview chapter={chapter} pageBorder={pageBorder} pageBorderScope={pageBorderScope} />
       </main>
     );
   }
@@ -551,6 +581,20 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
                 </div>}
               </div>
             </div>
+            <div className="toolbar-group page-border-group" role="group" aria-label="Page border">
+              <div className="page-border-anchor">
+                <button ref={pageBorderTriggerRef} className={`page-border-trigger${pageBorder !== 'none' ? ' is-active' : ''}`} type="button" aria-label="Page border" aria-haspopup="dialog" aria-expanded={pageBorderMenuOpen} title="Page border" disabled={!editable} onClick={() => setPageBorderMenuOpen((open) => !open)}>
+                  <span className="page-border-trigger-swatch" aria-hidden="true"><PageBorderThumbnail preset={pageBorder} /></span><span>Page Border</span><span className="page-border-caret" aria-hidden="true">{pageBorderMenuOpen ? '⌃' : '⌄'}</span>
+                </button>
+                {pageBorderMenuOpen && <div className="page-border-popover" role="dialog" aria-label="Page border settings" style={popoverPosition(pageBorderTriggerRef.current, 346, 0, 320)}>
+                  <div className="page-border-popover-heading"><strong>Page Border</strong><span>Applies to the book theme</span></div>
+                  <div className="page-border-presets" role="group" aria-label="Page border preset">
+                    {PAGE_BORDER_OPTIONS.map((option) => <button key={option.id} type="button" aria-pressed={pageBorder === option.id} className={pageBorder === option.id ? 'is-selected' : ''} onClick={() => onPageBorderChange(option.id)}><PageBorderThumbnail preset={option.id} /><span>{option.label}</span></button>)}
+                  </div>
+                  <label className="page-border-scope"><span>Apply to</span><select aria-label="Page border scope" value={pageBorderScope} onChange={(event) => onPageBorderScopeChange(event.currentTarget.value as PageBorderScope)}><option value="all-pages">All pages</option><option value="chapter-openers">Chapter openers</option></select></label>
+                </div>}
+              </div>
+            </div>
             <div className="toolbar-group" role="group" aria-label="Block shading and borders">
               <select aria-label="Block shading" value={editor.getAttributes(editor.isActive('heading') ? 'heading' : 'paragraph').shading ?? ''} disabled={!editable} onChange={(event) => editor.chain().focus().updateAttributes(editor.isActive('heading') ? 'heading' : 'paragraph', { shading: event.currentTarget.value || null }).run()}>
                 <option value="">Block shading</option><option value="#f2e9ff">Lavender</option><option value="#f8e7ef">Rose</option><option value="#f4e8cf">Warm</option><option value="#e3eff5">Sky</option><option value="#e3f2e9">Mint</option>
@@ -565,7 +609,7 @@ export function EditorCanvas({ chapter, mode, pageOrientation, onPageOrientation
           </div>
         )}
       </div>
-      <EditorContent editor={editor} className={`editor-page orientation-${pageOrientation}`} />
+      <EditorContent editor={editor} className={`editor-page orientation-${pageOrientation}`} data-page-border={pageBorder} data-page-border-scope={pageBorderScope} />
       {!editable && <p className="editor-lock-note" role="status">This chapter is locked. Unlock it to edit; reading, comments and export remain available.</p>}
       {imageError && <p className="editor-inline-error" role="alert">{imageError}</p>}
       <div className="editor-footer"><span>⌘ Enter to insert a scene break</span><span>Autosave is ready</span></div>

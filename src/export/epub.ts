@@ -1,5 +1,5 @@
 import { strToU8, zipSync, type Zippable } from 'fflate';
-import type { Chapter } from '../types/studio';
+import type { Chapter, PageBorderPreset, PageBorderScope } from '../types/studio';
 import {
   escapeXml,
   hasLeadingChapterHeading,
@@ -16,6 +16,8 @@ export interface EpubExportOptions {
   author: string;
   language?: string;
   chapters: Chapter[];
+  pageBorder?: PageBorderPreset;
+  pageBorderScope?: PageBorderScope;
 }
 
 const EPUB_CSS = `
@@ -43,6 +45,8 @@ figure.layout-wrap-left { float: left; margin: 0 1.2em 1em 0; }
 figure.layout-wrap-right { float: right; margin: 0 0 1em 1.2em; }
 figure.print-grayscale img { filter: grayscale(100%); }
 figcaption { color: #665d6d; font-size: .9em; font-style: italic; margin-top: .5em; }
+.epub-page-rules-all { border-top: 1px solid #766a7b; border-bottom: 1px solid #766a7b; padding: 1em 0; }
+.epub-page-rules-openers { border-top: 1px solid #766a7b; padding-top: 1em; }
 `;
 
 const CONTAINER_XML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -50,15 +54,17 @@ const CONTAINER_XML = `<?xml version="1.0" encoding="UTF-8"?>
   <rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles>
 </container>`;
 
-function chapterXhtml(chapter: Chapter, assets: Map<string, ImageAsset>, language: string) {
+function chapterXhtml(chapter: Chapter, assets: Map<string, ImageAsset>, language: string, pageBorder: PageBorderPreset, pageBorderScope: PageBorderScope) {
   // EPUB reader support for gradient text varies, so the shared renderer uses the first gradient stop as a solid fallback.
   const body = renderNode(chapter.content, { assets, imagePrefix: '../', edition: 'ebook' });
   const chapterHeading = hasLeadingChapterHeading(chapter.content, chapter.title) ? '' : `<h1>${escapeXml(chapter.title)}</h1>`;
+  const hasBorder = pageBorder !== 'none';
+  const borderClass = hasBorder ? ` class="epub-page-rules-${pageBorderScope === 'chapter-openers' ? 'openers' : 'all'}"` : '';
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${escapeXml(language)}" lang="${escapeXml(language)}">
 <head><meta charset="UTF-8"/><title>${escapeXml(chapter.title)}</title><link rel="stylesheet" type="text/css" href="../styles.css"/></head>
-<body>${chapterHeading}${body}</body>
+<body><section${borderClass}>${chapterHeading}${body}</section></body>
 </html>`;
 }
 
@@ -111,7 +117,7 @@ export async function createEpub(options: EpubExportOptions) {
     'OEBPS/styles.css': strToU8(EPUB_CSS),
   };
   chapters.forEach((chapter, index) => {
-    files[`OEBPS/text/chapter-${index + 1}.xhtml`] = strToU8(chapterXhtml(chapter, assets, language));
+    files[`OEBPS/text/chapter-${index + 1}.xhtml`] = strToU8(chapterXhtml(chapter, assets, language, options.pageBorder ?? 'none', options.pageBorderScope ?? 'all-pages'));
   });
   assets.forEach((asset) => { files[`OEBPS/${asset.href}`] = asset.data; });
   return zipSync(files);

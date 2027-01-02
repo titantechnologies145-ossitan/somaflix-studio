@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
-import type { BetaChapterScope, BetaFeedback, BetaLink, Chapter, BinderSection, ChapterSnapshot, ChapterStatus, PublishMetadata, ReviewComment, StoryNote, StoryNoteCategory } from '../types/studio';
+import type { BetaChapterScope, BetaFeedback, BetaLink, Chapter, BinderSection, ChapterSnapshot, ChapterStatus, PageBorderPreset, PublishMetadata, ReviewComment, StoryNote, StoryNoteCategory } from '../types/studio';
 import { refreshStudioImageUrls } from './storage';
 import { supabase } from './supabase';
 
@@ -133,6 +133,8 @@ export const DEFAULT_PUBLISH_METADATA: PublishMetadata = {
   publicationDate: '',
   language: 'en',
   pageOrientation: 'portrait',
+  pageBorder: 'none',
+  pageBorderScope: 'all-pages',
   bisacCategories: [],
   keywords: [],
   coverVariation: 'default',
@@ -144,6 +146,7 @@ export function normalizePublishMetadata(value: unknown, fallbackLanguage = DEFA
   const list = (input: unknown) => Array.isArray(input)
     ? input.filter((item): item is string => typeof item === 'string').map((item) => item.trim()).filter(Boolean)
     : [];
+  const pageBorders: PageBorderPreset[] = ['none', 'classic-hairline', 'double-frame', 'ornamental-corners', 'editorial-rules'];
   return {
     ...DEFAULT_PUBLISH_METADATA,
     ...raw,
@@ -155,6 +158,8 @@ export function normalizePublishMetadata(value: unknown, fallbackLanguage = DEFA
     publicationDate: typeof raw.publicationDate === 'string' ? raw.publicationDate : '',
     language: typeof raw.language === 'string' && raw.language.trim() ? raw.language : fallbackLanguage,
     pageOrientation: raw.pageOrientation === 'landscape' ? 'landscape' : 'portrait',
+    pageBorder: pageBorders.includes(raw.pageBorder as PageBorderPreset) ? raw.pageBorder as PageBorderPreset : 'none',
+    pageBorderScope: raw.pageBorderScope === 'chapter-openers' ? 'chapter-openers' : 'all-pages',
     bisacCategories: list(raw.bisacCategories),
     keywords: list(raw.keywords),
     coverVariation: raw.coverVariation === 'minimal' || raw.coverVariation === 'serif' ? raw.coverVariation : 'default',

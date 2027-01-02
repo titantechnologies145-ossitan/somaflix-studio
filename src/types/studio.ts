@@ -13,6 +13,8 @@ export type ShapeOutlineStyle = 'solid' | 'dashed';
 export type ChapterStatus = 'draft' | 'under_review' | 'locked';
 export type CoverVariation = 'default' | 'minimal' | 'serif';
 export type PageOrientation = 'portrait' | 'landscape';
+export type PageBorderPreset = 'none' | 'classic-hairline' | 'double-frame' | 'ornamental-corners' | 'editorial-rules';
+export type PageBorderScope = 'all-pages' | 'chapter-openers';
 export type BetaChapterScope = 'all' | 'selected';
 
 export interface PublishMetadata {
@@ -24,6 +26,8 @@ export interface PublishMetadata {
   publicationDate: string;
   language: string;
   pageOrientation?: PageOrientation;
+  pageBorder?: PageBorderPreset;
+  pageBorderScope?: PageBorderScope;
   bisacCategories: string[];
   keywords: string[];
   coverVariation: CoverVariation;

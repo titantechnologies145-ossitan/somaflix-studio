@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
-import type { Chapter } from '../types/studio';
+import type { Chapter, PageBorderPreset, PageBorderScope } from '../types/studio';
 import { plainText, renderNode } from '../export/manuscript';
 
 interface DevicePreviewProps {
   compact?: boolean;
   chapter?: Chapter;
+  pageBorder?: PageBorderPreset;
+  pageBorderScope?: PageBorderScope;
 }
 
 type PreviewDevice = 'phone' | 'tablet' | 'ereader';
@@ -25,7 +27,7 @@ function readerPreview(chapter?: Chapter) {
   return { title, html: renderNode(body, { edition: 'ebook' }) };
 }
 
-export function DevicePreview({ compact = false, chapter }: DevicePreviewProps) {
+export function DevicePreview({ compact = false, chapter, pageBorder = 'none', pageBorderScope = 'all-pages' }: DevicePreviewProps) {
   const [device, setDevice] = useState<PreviewDevice>('phone');
   const preview = readerPreview(chapter);
   return (
@@ -37,7 +39,7 @@ export function DevicePreview({ compact = false, chapter }: DevicePreviewProps) 
       </div>
       <div className={`device-frame ${device}-frame`}>
         <div className="device-speaker" />
-        <div className="device-screen">
+        <div className="device-screen" data-page-border={pageBorder} data-page-border-scope={pageBorderScope}>
           <span className="device-kicker">SomaFlix</span>
           {preview.title && <h3>{preview.title}</h3>}
           <div className="device-rule" />

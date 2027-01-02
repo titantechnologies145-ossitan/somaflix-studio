@@ -1091,7 +1091,7 @@ export default function App() {
     setExportLabel('Preparing EPUB…');
     try {
       const { createEpub, downloadEpub } = await import('./export/epub');
-      const epub = await createEpub({ title: bookTitle, author: bookAuthor, language: publishMetadata.language, chapters });
+      const epub = await createEpub({ title: bookTitle, author: bookAuthor, language: publishMetadata.language, chapters, pageBorder: publishMetadata.pageBorder ?? 'none', pageBorderScope: publishMetadata.pageBorderScope ?? 'all-pages' });
       downloadEpub(epub, bookTitle);
     } catch {
       setExportError('Could not create the EPUB. Please try again.');
@@ -1119,7 +1119,7 @@ export default function App() {
     setExportLabel('Preparing PDF…');
     try {
       const { printBook } = await import('./export/pdf');
-      printBook({ title: bookTitle, author: bookAuthor, language: publishMetadata.language, chapters, pageOrientation: publishMetadata.pageOrientation ?? 'portrait' });
+      printBook({ title: bookTitle, author: bookAuthor, language: publishMetadata.language, chapters, pageOrientation: publishMetadata.pageOrientation ?? 'portrait', pageBorder: publishMetadata.pageBorder ?? 'none', pageBorderScope: publishMetadata.pageBorderScope ?? 'all-pages' });
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Could not open print preview.');
     } finally {
@@ -1290,7 +1290,7 @@ export default function App() {
           onSaveSnapshot={(chapterId) => saveSnapshot('Binder snapshot', chapterId)}
           onDelete={deleteChapter}
         />}
-        <EditorCanvas key={`${activeChapter.id}-${editorRevision}`} chapter={activeChapter} mode={mode} pageOrientation={publishMetadata.pageOrientation ?? 'portrait'} onPageOrientationChange={(pageOrientation) => updatePublishMetadata({ ...publishMetadata, pageOrientation })} ownerId={cloudContext?.ownerId} focusOnMount={focusChapterId === activeChapter.id} onEditorFocused={(chapterId) => setFocusChapterId((current) => current === chapterId ? null : current)} mediaAssets={mediaAssets} mediaLoading={mediaLoading} mediaError={mediaError} onRefreshMediaAssets={refreshMediaAssets} onDeleteMediaAsset={deleteMediaAsset} onDocumentChange={updateChapterDocument} onStatusChange={updateChapterStatus} />
+        <EditorCanvas key={`${activeChapter.id}-${editorRevision}`} chapter={activeChapter} mode={mode} pageOrientation={publishMetadata.pageOrientation ?? 'portrait'} onPageOrientationChange={(pageOrientation) => updatePublishMetadata({ ...publishMetadata, pageOrientation })} pageBorder={publishMetadata.pageBorder ?? 'none'} pageBorderScope={publishMetadata.pageBorderScope ?? 'all-pages'} onPageBorderChange={(pageBorder) => updatePublishMetadata({ ...publishMetadata, pageBorder })} onPageBorderScopeChange={(pageBorderScope) => updatePublishMetadata({ ...publishMetadata, pageBorderScope })} ownerId={cloudContext?.ownerId} focusOnMount={focusChapterId === activeChapter.id} onEditorFocused={(chapterId) => setFocusChapterId((current) => current === chapterId ? null : current)} mediaAssets={mediaAssets} mediaLoading={mediaLoading} mediaError={mediaError} onRefreshMediaAssets={refreshMediaAssets} onDeleteMediaAsset={deleteMediaAsset} onDocumentChange={updateChapterDocument} onStatusChange={updateChapterStatus} />
         {rightCollapsed ? (
           <button className="review-expand" type="button" onClick={() => setRightCollapsed(false)} aria-label="Expand review sidebar" aria-expanded="false" title="Expand inspector (Ctrl/⌘+Alt+I)"><span className="sidebar-restore-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="m12 4.8-5.2 5.2 5.2 5.2M15 10H7" /></svg></span><span className="sidebar-restore-label">Inspector</span></button>
         ) : (
